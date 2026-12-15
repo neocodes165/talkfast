@@ -9,7 +9,7 @@ Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
 
 | Thema | Entscheidung |
 |---|---|
-| Barrierefreiheit | BITV 2.0 / WCAG 2.1 AA ist verbindlich |
+| Barrierefreiheit | BITV 2.0 / WCAG 2.1 AA ist verbindlich. Bewusste Einschränkung: Nachrichtentext ist für Screenreader nur als ganze Nachricht lesbar (siehe Abschnitt 6) |
 | UI-Toolkit | GTK4 + libadwaita (gtk4-rs), siehe Abschnitt 2 |
 | Zielserver (Firmeninstanz) | Nextcloud 35.0.2.2 mit Talk 25.0.8 (geprüft über `status.php`) |
 | Echtzeit auf dem Zielserver | `notify_push` installiert (Typen `files`, `activities`, `notifications`); externe Signalisierung (HPB) aktiv (`spreed.config.signaling.mode = external`); geprüft über die Capabilities |
@@ -390,6 +390,12 @@ SQLite pro Account unter `$XDG_DATA_HOME/talkfast/<account-id>/`, mit WAL-Modus.
   - Das Unread-Badge wird als Text angesagt („3 ungelesen, 1 Erwähnung“).
 - Neue Nachrichten im offenen Chat werden über eine Live-Region bzw. `gtk_accessible_announce()` angesagt, gedrosselt. Fokus und Lesemarker springen dabei nicht.
 - Nachrichtenverlauf als Liste mit Elementen „Name, Zeit, Text, Reaktionen“.
+- **Bewusste Einschränkung:**
+  - Der Nachrichtentext wird aus Performance-Gründen von einem eigenen Widget gezeichnet, nicht von `GtkLabel` (Messwerte in `spikes/gtk-chat/README.md`).
+  - Das Widget stellt keinen Accessible Text (`GtkAccessibleText`) bereit. Zeichen- und wortweises Lesen innerhalb einer Nachricht ist mit Orca daher nicht möglich.
+  - Zugängliche Alternative: Jede Nachricht wird als Ganzes über das Accessible Label ihrer Zeile vorgelesen („Name, Zeit: Text“).
+  - Die Funktion „Nachricht kopieren“ (Kontextmenü und Tastenkürzel) muss den Text auch ohne Markieren verfügbar machen.
+  - Die Einschränkung wird in die Erklärung zur Barrierefreiheit aufgenommen.
 - Auch Nachrichten außerhalb des sichtbaren Bereichs müssen erreichbar sein. Das wird in M0 je Toolkit geprüft, Abnahmekriterium.
 - Kontraste:
   - Text 4,5:1, UI-Elemente 3:1.

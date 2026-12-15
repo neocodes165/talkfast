@@ -101,8 +101,7 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 - Das Produkt muss diese Punkte nachrüsten:
   - Text markieren und kopieren.
   - Links und Mentions erkennen und anklicken.
-  - Accessible Text (`GtkAccessibleText`, GTK 4.14) für zeichen- und wortweises Lesen mit Orca.
-- Bisher liest Orca die Nachricht über das Accessible Label der Zeile. Ob das für BITV reicht, klärt die Orca-Prüfung.
+- Kein Accessible Text (`GtkAccessibleText`) und damit kein zeichen- oder wortweises Lesen mit Orca. Das ist eine bewusste Einschränkung, siehe PLAN.md, Abschnitt 6. Orca liest jede Nachricht als Ganzes über das Accessible Label der Zeile.
 - Der Cache wird bei Änderung von Schriftart, Schriftgröße oder Skalierung noch nicht verworfen. Das Produkt braucht dafür einen Generationszähler, der an den GTK-Settings und am Scale-Factor hängt.
 
 ### RAM und CPU im Leerlauf
@@ -131,7 +130,7 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 
 ### Nächste Schritte
 
-1. **Orca-Prüfung** des `WrappedText`-Ansatzes (siehe unten). Hängt die BITV-Konformität an `GtkAccessibleText`, wird das vor M1 prototypisch umgesetzt und erneut gemessen.
+1. **Orca-Prüfung** (siehe unten): Werden ganze Nachrichten vorgelesen und sind alle erreichbar?
 2. **Startzeit:** Messung unter `performance`-Governor bzw. auf einer zweiten Maschine.
    - Ohne libadwaita (reines GTK4) messen, um den Anteil von libadwaita zu beziffern.
 3. **Manuelle Prüfungen**, siehe unten.
