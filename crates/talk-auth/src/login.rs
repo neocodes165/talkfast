@@ -172,7 +172,8 @@ pub struct LogoutOutcome {
     pub server_error: Option<ApiError>,
 }
 
-// Local credentials are removed even if the server cannot be reached.
+// Local credentials are removed even if the server cannot be reached. The caller
+// also removes the cache: Store::close, Store::destroy, then delete_database_key.
 pub async fn logout(store: &impl CredentialStore, client: &TalkClient) -> Result<LogoutOutcome> {
     let server_error = match client.delete_app_password().await {
         Ok(()) | Err(ApiError::Unauthorized) => None,

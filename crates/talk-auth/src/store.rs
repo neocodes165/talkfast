@@ -10,6 +10,7 @@ use crate::{AuthError, Result};
 
 const APPLICATION: &str = "talkfast";
 const KIND: &str = "app-password";
+const DATABASE_KEY: &str = "database-key";
 
 #[derive(Debug, Clone)]
 pub struct StoredLogin {
@@ -39,6 +40,12 @@ pub trait CredentialStore: Send + Sync {
         app_password: &SecretString,
     ) -> impl Future<Output = Result<()>> + Send;
     fn delete(&self) -> impl Future<Output = Result<()>> + Send;
+
+    // Key of the encrypted local cache, hex encoded; independent of the account so
+    // that it can be removed together with the cache files.
+    fn load_database_key(&self) -> impl Future<Output = Result<Option<SecretString>>> + Send;
+    fn save_database_key(&self, key: &SecretString) -> impl Future<Output = Result<()>> + Send;
+    fn delete_database_key(&self) -> impl Future<Output = Result<()>> + Send;
 }
 
 // Secret Service on the host, the Secret portal inside Flatpak.
@@ -62,6 +69,13 @@ impl KeyringStore {
 
     fn query(&self) -> [(&str, &str); 2] {
         [("application", self.application.as_str()), ("type", KIND)]
+    }
+
+    fn key_query(&self) -> [(&str, &str); 2] {
+        [
+            ("application", self.application.as_str()),
+            ("type", DATABASE_KEY),
+        ]
     }
 }
 
@@ -130,12 +144,51 @@ impl CredentialStore for KeyringStore {
         self.keyring.delete(&self.query()).await?;
         Ok(())
     }
+
+    async fn load_database_key(&self) -> Result<Option<SecretString>> {
+        let Some(item) = self
+            .keyring
+            .search_items(&self.key_query())
+            .await?
+            .into_iter()
+            .next()
+        else {
+            return Ok(None);
+        };
+        if item.is_locked().await? {
+            item.unlock().await?;
+        }
+        let secret = item.secret().await?;
+        secret
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| Some(SecretString::new(s)))
+            .ok_or(AuthError::CorruptEntry)
+    }
+
+    async fn save_database_key(&self, key: &SecretString) -> Result<()> {
+        self.keyring
+            .create_item(
+                "TalkFast (Schlüssel des lokalen Caches)",
+                &self.key_query(),
+                oo7::Secret::text(key.expose()),
+                true,
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn delete_database_key(&self) -> Result<()> {
+        self.keyring.delete(&self.key_query()).await?;
+        Ok(())
+    }
 }
 
 // For tests and sessions without a keyring; nothing survives a restart.
 #[derive(Default)]
 pub struct MemoryStore {
     entry: Mutex<Option<StoredLogin>>,
+    database_key: Mutex<Option<SecretString>>,
 }
 
 impl CredentialStore for MemoryStore {
@@ -153,6 +206,20 @@ impl CredentialStore for MemoryStore {
 
     async fn delete(&self) -> Result<()> {
         *self.entry.lock().expect("store lock") = None;
+        Ok(())
+    }
+
+    async fn load_database_key(&self) -> Result<Option<SecretString>> {
+        Ok(self.database_key.lock().expect("store lock").clone())
+    }
+
+    async fn save_database_key(&self, key: &SecretString) -> Result<()> {
+        *self.database_key.lock().expect("store lock") = Some(key.clone());
+        Ok(())
+    }
+
+    async fn delete_database_key(&self) -> Result<()> {
+        *self.database_key.lock().expect("store lock") = None;
         Ok(())
     }
 }

@@ -14,6 +14,7 @@ Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
 | Zielserver (Firmeninstanz) | Nextcloud 35.0.2.2 mit Talk 25.0.8 (geprüft über `status.php`) |
 | Echtzeit auf dem Zielserver | `notify_push` installiert (Typen `files`, `activities`, `notifications`); externe Signalisierung (HPB) aktiv (`spreed.config.signaling.mode = external`); geprüft über die Capabilities |
 | IdP-Anbindung | Per `user_oidc` (Login-Weiterleitung über `/apps/user_oidc/`) |
+| Mindestversion | Nextcloud 33 / Talk 23; ältere Server lehnt der Client beim Login ab (Abschnitt 4) |
 | UI-Sprachen | Deutsch und Englisch ab M1 |
 | Lokaler Cache | Erlaubt, verschlüsselt mit SQLCipher; Schlüssel im Secret Service (Abschnitt 5) |
 | Accounts | Ein Account gleichzeitig |
@@ -291,7 +292,7 @@ Alle OCS-Aufrufe:
   - 35: EOL 2027-09
 - Talk N gehört zu Nextcloud N+10.
 - Der Zielserver läuft mit Talk 25.0.8.
-- **Vorschlag für die Open-Source-Version:** Nextcloud 33 / Talk 23 als Untergrenze, damit alle unterstützten Nextcloud-Versionen funktionieren. Funktionen werden dennoch strikt per Capability ein- und ausgeschaltet.
+- **Festgelegt:** Nextcloud 33 / Talk 23 als Untergrenze, damit alle unterstützten Nextcloud-Versionen funktionieren. Funktionen werden dennoch strikt per Capability ein- und ausgeschaltet.
 - Technische Untergrenze, falls ältere Server nötig sind: Talk 19 / NC 29 (`edit-messages`, `delete-messages-unlimited`, `federation-v1`).
 - Ältere Server führen zu einem klaren Hinweis „Server zu alt“. Das Gleiche gilt für HTTP 426 vom Server.
 

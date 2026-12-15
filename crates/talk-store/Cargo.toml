@@ -1,0 +1,23 @@
+[package]
+name = "talk-store"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+getrandom = "0.4.4"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache"] }
+serde_json.workspace = true
+talk-api = { path = "../talk-api" }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher"] }
+serde_json.workspace = true
+tempfile = "3"
+tokio = { workspace = true, features = ["sync", "macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

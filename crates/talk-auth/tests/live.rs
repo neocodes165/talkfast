@@ -92,4 +92,18 @@ async fn keyring_round_trip() {
 
     store.delete().await.unwrap();
     assert!(store.load().await.unwrap().is_none());
+
+    // The cache key lives in its own entry and survives replacing the account.
+    store
+        .save_database_key(&SecretString::new("ab".repeat(32)))
+        .await
+        .unwrap();
+    store
+        .save_database_key(&SecretString::new("cd".repeat(32)))
+        .await
+        .unwrap();
+    let key = store.load_database_key().await.unwrap().expect("Schlüssel");
+    assert_eq!(key.expose(), "cd".repeat(32));
+    store.delete_database_key().await.unwrap();
+    assert!(store.load_database_key().await.unwrap().is_none());
 }

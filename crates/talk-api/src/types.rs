@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::serde_util::{map_or_empty_list, object_or_empty, string_or_number};
@@ -48,7 +48,7 @@ impl ServerStatus {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Capabilities {
     #[serde(default, deserialize_with = "object_or_empty")]
     pub spreed: Option<SpreedCapabilities>,
@@ -56,7 +56,7 @@ pub struct Capabilities {
     pub notify_push: Option<NotifyPush>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct SpreedCapabilities {
     #[serde(default)]
     pub features: Vec<String>,
@@ -70,7 +70,7 @@ impl SpreedCapabilities {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct SpreedConfig {
     #[serde(default)]
     pub chat: ChatConfig,
@@ -78,7 +78,7 @@ pub struct SpreedConfig {
     pub signaling: SignalingConfig,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct ChatConfig {
     #[serde(rename = "max-length")]
     pub max_length: Option<u32>,
@@ -86,27 +86,27 @@ pub struct ChatConfig {
     pub read_privacy: Option<i32>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct SignalingConfig {
     pub mode: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct NotifyPush {
     #[serde(rename = "type", default)]
     pub types: Vec<String>,
     pub endpoints: NotifyPushEndpoints,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct NotifyPushEndpoints {
     pub websocket: String,
     pub pre_auth: Option<String>,
 }
 
 // Conversation types from spreed docs/constants.md.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(from = "i32")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(from = "i32", into = "i32")]
 pub enum RoomType {
     OneToOne,
     Group,
@@ -115,6 +115,20 @@ pub enum RoomType {
     FormerOneToOne,
     NoteToSelf,
     Unknown(i32),
+}
+
+impl From<RoomType> for i32 {
+    fn from(value: RoomType) -> Self {
+        match value {
+            RoomType::OneToOne => 1,
+            RoomType::Group => 2,
+            RoomType::Public => 3,
+            RoomType::Changelog => 4,
+            RoomType::FormerOneToOne => 5,
+            RoomType::NoteToSelf => 6,
+            RoomType::Unknown(other) => other,
+        }
+    }
 }
 
 impl From<i32> for RoomType {
@@ -133,7 +147,7 @@ impl From<i32> for RoomType {
 
 // Subset of the conversation object (spreed docs/conversation.md) the client uses.
 // Fields added in later Talk versions default so older servers still parse.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Room {
     pub id: i64,
@@ -181,7 +195,7 @@ impl Room {
 }
 
 // Message object from spreed docs/chat.md.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: i64,
@@ -226,7 +240,7 @@ impl Message {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Parent {
     Message(Box<Message>),
@@ -243,7 +257,7 @@ impl Parent {
 }
 
 // Rich object parameter referenced by `{key}` placeholders in message texts.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RichObject {
     #[serde(rename = "type")]
     pub object_type: String,
