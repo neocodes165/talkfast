@@ -7,6 +7,7 @@ Wegwerf-Prototyp aus Meilenstein M0 in [`PLAN.md`](../../PLAN.md). Er prüft, ob
 - Zweispaltiges Layout mit `AdwNavigationSplitView`, unter 600sp einspaltig.
 - Links eine Konversationsliste mit 200 Räumen und Unread-Badges.
 - Rechts der Nachrichtenverlauf als `GtkListView` mit lazy erzeugten Zeilenobjekten. Die Nachrichten sind synthetisch und deterministisch, mit Emoji, Hebräisch, Arabisch, Japanisch und Zeilenumbrüchen.
+- Der Nachrichtentext ist ein eigenes Widget (`WrappedText`, [`src/text.rs`](src/text.rs)) statt `GtkLabel`, siehe „Scrollen“.
 - Zuerst werden nur die neuesten 30 Nachrichten angezeigt, der Rest folgt nach dem ersten Frame in Blöcken. Das entspricht dem geplanten Paging aus SQLite.
 - Eingabefeld mit sichtbarem Label: `Enter` sendet, `Shift+Enter` fügt einen Zeilenumbruch ein.
 - Accessible Labels für Räume („Raum 4, 4 ungelesen“) und Nachrichten („Name, Zeit: Text“).
@@ -58,6 +59,8 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 | 50 000 Nachrichten, die neuesten 30 im ersten Frame (Standard) | ~1020 ms |
 | 200 Nachrichten, alle im ersten Frame | ~1380–1480 ms |
 | 200 Nachrichten ohne Zeilenumbruch in den Labels | ~1080 ms |
+| Mit `WrappedText`, 50 000 Nachrichten, die neuesten 30 im ersten Frame | ~970 ms |
+| Mit `WrappedText`, 200 Nachrichten, alle im ersten Frame | ~1020 ms |
 
 **Befunde**
 - **Grundkosten:** GTK- und libadwaita-Initialisierung plus `GApplication`-Startup bis `activate` liegen bei 420–500 ms. Allein `adw::init()` braucht ~150 ms.
@@ -79,11 +82,28 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 | 1000 px/s, 45 s, erste Fassung | 16,7 ms | 83 ms | ~34 % |
 | 1000 px/s, 30 s, unveränderte Labels werden nicht neu gesetzt | 16,7 ms | 67 ms | ~21 % |
 | 1000 px/s, 30 s, Labels ohne Zeilenumbruch (Diagnose) | 16,7 ms | 16,8 ms | 0,3 % |
+| **`WrappedText`**, 1000 px/s nach oben, 45 s | 16,7 ms | 16,7 ms | 0,2 % (p99 16,8 ms) |
+| **`WrappedText`**, 1000 px/s nach unten, 45 s | 16,7 ms | 16,7 ms | 0,07 % |
+| **`WrappedText`**, 3000 px/s nach oben, 15 s | 16,7 ms | 16,8 ms | 0,9 % (p99 17,3 ms) |
 
 **Befunde**
 - `GtkListView` bindet beim Scrollen dieselben Positionen wiederholt neu, ~10 000 Binds für ~600 tatsächlich durchlaufene Nachrichten.
 - Das ist an sich billig. Teuer wird es durch das Neuvermessen umbrechender Labels (Height-for-Width).
 - Das Ruckeln entsteht also durch Text-Layout, nicht durch die Listengröße.
+
+**Lösung: `WrappedText`**
+- Das Widget formt den Text einmal je Nachricht und Breite (`pango::Layout`) und hält Layout und Höhe an der Nachricht.
+- Ein erneutes Binden derselben Nachricht kostet dadurch fast nichts. Neu geformt wird nur bei neuer Breite, also beim Ändern der Fenstergröße.
+- Gecacht werden die Layouts der zuletzt genutzten 600 Nachrichten (LRU). Bei 60 s Scrollen mit 3000 px/s blieb PSS stabil bei 94–96 MB.
+- Als natürliche Breite meldet das Widget 0, damit die Liste nicht jede Zeile ungebrochen formen muss, nur um ihre Breite zu bestimmen.
+
+**Was das eigene Widget gegenüber `GtkLabel` noch nicht kann**
+- Das Produkt muss diese Punkte nachrüsten:
+  - Text markieren und kopieren.
+  - Links und Mentions erkennen und anklicken.
+  - Accessible Text (`GtkAccessibleText`, GTK 4.14) für zeichen- und wortweises Lesen mit Orca.
+- Bisher liest Orca die Nachricht über das Accessible Label der Zeile. Ob das für BITV reicht, klärt die Orca-Prüfung.
+- Der Cache wird bei Änderung von Schriftart, Schriftgröße oder Skalierung noch nicht verworfen. Das Produkt braucht dafür einen Generationszähler, der an den GTK-Settings und am Scale-Factor hängt.
 
 ### RAM und CPU im Leerlauf
 
@@ -96,6 +116,7 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 | Cairo | 84 MB | 109 MB | 0 % |
 
 - Mit 200 statt 50 000 Nachrichten liegt PSS bei 71 MB (Vulkan).
+- Mit `WrappedText` und Layout-Cache: Vulkan 93 MB, Cairo 85 MB, Idle-CPU 0 % (gemessen ab 20 s nach dem Start).
 - Im Leerlauf zeichnet die App keine Frames.
 - Ausnahme: Der blinkende Textcursor im Eingabefeld erzeugt in den ersten 10 s nach einer Eingabe messbare CPU-Last. Mit Cairo waren das ~4,5 %.
 
@@ -103,15 +124,14 @@ Warmstart, Programmstart bis zum ersten gezeichneten Frame:
 
 | Ziel | Stand | Bewertung |
 |---|---|---|
-| Kaltstart < 1 s (Ziel < 500 ms) | ~1,0 s warm, unter `powersave` mit Last | Knapp. Ziel < 500 ms mit Stock-Widgets unerreichbar, weil allein GTK und libadwaita ~450 ms brauchen. |
-| Idle-PSS < 100 MB (Ziel < 60 MB) | 91 MB (Vulkan), 84 MB (Cairo) | < 100 MB erreicht, < 60 MB nicht |
+| Kaltstart < 1 s (Ziel < 500 ms) | ~0,97 s warm, unter `powersave` mit Last | Knapp erreicht. Ziel < 500 ms unerreichbar, weil allein GTK und libadwaita ~450 ms brauchen. |
+| Idle-PSS < 100 MB (Ziel < 60 MB) | 93 MB (Vulkan), 85 MB (Cairo) | < 100 MB erreicht, < 60 MB nicht |
 | Idle-CPU ~0 % | 0 % | Erreicht |
-| Scrollen ohne Frames > 16,7 ms | 21 % ruckelnde Frames bei 1000 px/s über neue Zeilen | Nicht erreicht. Hauptrisiko. |
+| Scrollen ohne Frames > 16,7 ms | Mit `WrappedText` 0,1–0,9 % ruckelnde Frames, p99 ≤ 17,3 ms | Erreicht, sofern die Funktionen aus „Was das eigene Widget noch nicht kann“ das nicht wieder verschlechtern |
 
 ### Nächste Schritte
 
-1. **Scrollen:** Ein eigenes Nachrichten-Widget mit zwischengespeicherter Höhe und zwischengespeichertem `pango::Layout` je Nachricht und Breite. Danach erneut messen.
-   - Alternativ ein gleitendes Fenster aus ~300 Nachrichten in `GtkListBox`, wie es mehrere GTK-Chat-Clients nutzen **[Annahme, prüfen]**.
+1. **Orca-Prüfung** des `WrappedText`-Ansatzes (siehe unten). Hängt die BITV-Konformität an `GtkAccessibleText`, wird das vor M1 prototypisch umgesetzt und erneut gemessen.
 2. **Startzeit:** Messung unter `performance`-Governor bzw. auf einer zweiten Maschine.
    - Ohne libadwaita (reines GTK4) messen, um den Anteil von libadwaita zu beziffern.
 3. **Manuelle Prüfungen**, siehe unten.

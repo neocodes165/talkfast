@@ -1,5 +1,6 @@
 mod metrics;
 mod model;
+mod text;
 mod ui;
 
 use std::cell::RefCell;

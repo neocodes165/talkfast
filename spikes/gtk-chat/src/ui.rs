@@ -4,6 +4,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::model::{self, Message, MessageModel};
+use crate::text::WrappedText;
 
 pub struct ChatWindow {
     pub window: adw::ApplicationWindow,
@@ -185,11 +186,7 @@ fn build_chat(
             .xalign(0.0)
             .css_classes(["caption-heading"])
             .build();
-        let body = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .build();
+        let body = WrappedText::default();
         row.append(&header);
         row.append(&body);
         item.set_child(Some(&row));
@@ -205,17 +202,13 @@ fn build_chat(
             .expect("header label");
         let body = header
             .next_sibling()
-            .and_downcast::<gtk::Label>()
-            .expect("body label");
+            .and_downcast::<WrappedText>()
+            .expect("body text");
         let header_text = format!("{} · {}", message.author, message.time);
         if header.label().as_str() != header_text {
             header.set_label(&header_text);
         }
-        // GtkListView rebinds rows often while scrolling; re-setting an identical label
-        // still forces a costly wrap re-measure, so unchanged text is skipped.
-        if body.label().as_str() != message.text {
-            body.set_label(&message.text);
-        }
+        body.set_message(&message);
         item.set_accessible_label(&message.accessible_label());
     });
 
@@ -307,14 +300,11 @@ fn build_composer(messages: &MessageModel, list: &gtk::ListView) -> gtk::Box {
             if text.is_empty() {
                 return;
             }
-            messages.append(Message {
-                author: "Du".to_owned(),
-                time: glib::DateTime::now_local()
-                    .and_then(|t| t.format("%H:%M"))
-                    .map(|s| s.to_string())
-                    .unwrap_or_default(),
-                text: text.to_owned(),
-            });
+            let time = glib::DateTime::now_local()
+                .and_then(|t| t.format("%H:%M"))
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            messages.append(Message::new("Du".to_owned(), time, text.to_owned()));
             buffer.set_text("");
             scroll_to_end(&list, &messages);
         }

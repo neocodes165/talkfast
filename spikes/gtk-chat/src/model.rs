@@ -6,13 +6,25 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
+use crate::text::LayoutSlot;
+
 pub struct Message {
     pub author: String,
     pub time: String,
     pub text: String,
+    pub layout: LayoutSlot,
 }
 
 impl Message {
+    pub fn new(author: String, time: String, text: String) -> Self {
+        Self {
+            author,
+            time,
+            text,
+            layout: LayoutSlot::default(),
+        }
+    }
+
     pub fn accessible_label(&self) -> String {
         format!("{}, {}: {}", self.author, self.time, self.text)
     }
@@ -199,7 +211,7 @@ impl Generator {
             .join(" ");
         let minutes = index % (24 * 60);
         let time = format!("{:02}:{:02}", minutes / 60, minutes % 60);
-        Message { author, time, text }
+        Message::new(author, time, text)
     }
 
     pub fn messages(&mut self, count: usize) -> Vec<Message> {
