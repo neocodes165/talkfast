@@ -1,0 +1,203 @@
+// Runs against a real Nextcloud with Talk. Start one with `scripts/dev-server.sh up`,
+// then: set -a; . target/dev-server.env; set +a; cargo test -p talk-api --test live -- --ignored
+
+use std::time::Duration;
+
+use serde_json::Value;
+use talk_api::{
+    Credentials, Fetch, NotificationsPage, OutgoingMessage, Parent, RoomType, SecretString,
+    ServerClient, TalkClient,
+};
+
+struct Env {
+    url: String,
+    alice: (String, String),
+    bob: (String, String),
+}
+
+fn env() -> Env {
+    let var = |name: &str| {
+        std::env::var(name).unwrap_or_else(|_| panic!("{name} fehlt, siehe Kopfkommentar"))
+    };
+    Env {
+        url: var("TALKFAST_IT_URL"),
+        alice: (var("TALKFAST_IT_USER"), var("TALKFAST_IT_PASSWORD")),
+        bob: (var("TALKFAST_IT_USER2"), var("TALKFAST_IT_PASSWORD2")),
+    }
+}
+
+fn client(url: &str, (user, password): &(String, String)) -> TalkClient {
+    TalkClient::new(
+        url,
+        Credentials {
+            login_name: user.clone(),
+            app_password: SecretString::new(password.clone()),
+        },
+    )
+    .unwrap()
+}
+
+fn reference_id(tag: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("{tag}-{nanos}")
+}
+
+// Creating conversations is not part of talk-api yet (planned for M2).
+async fn create_one_to_one(env: &Env) -> String {
+    let response: Value = reqwest::Client::new()
+        .post(format!("{}/ocs/v2.php/apps/spreed/api/v4/room", env.url))
+        .basic_auth(&env.alice.0, Some(&env.alice.1))
+        .header("OCS-APIRequest", "true")
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({"roomType": 1, "invite": env.bob.0}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    response["ocs"]["data"]["token"]
+        .as_str()
+        .expect("room token")
+        .to_owned()
+}
+
+fn text(message: &str, reference: &str) -> OutgoingMessage {
+    OutgoingMessage {
+        message: message.into(),
+        reply_to: None,
+        reference_id: reference.into(),
+        silent: false,
+    }
+}
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn chat_round_trip_against_real_server() {
+    let env = env();
+    let alice = client(&env.url, &env.alice);
+    let bob = client(&env.url, &env.bob);
+
+    let status = ServerClient::new(&env.url).unwrap().status().await.unwrap();
+    assert!(status.installed && !status.maintenance);
+
+    let caps = alice.capabilities().await.unwrap();
+    let spreed = caps.spreed.expect("Talk ist installiert");
+    for feature in [
+        "chat-v2",
+        "chat-read-marker",
+        "chat-reference-id",
+        "reactions",
+    ] {
+        assert!(spreed.has(feature), "Capability {feature} fehlt");
+    }
+
+    let token = create_one_to_one(&env).await;
+    let first_ref = reference_id("first");
+    let first = alice
+        .send_message(&token, &text("Hallo Bob 👋", &first_ref))
+        .await
+        .unwrap()
+        .expect("gesendete Nachricht");
+    assert_eq!(first.reference_id, first_ref);
+    let reply = alice
+        .send_message(
+            &token,
+            &OutgoingMessage {
+                reply_to: Some(first.id),
+                ..text(&format!("@{} schau mal", env.bob.0), &reference_id("reply"))
+            },
+        )
+        .await
+        .unwrap()
+        .expect("gesendete Nachricht");
+    assert_eq!(reply.parent.as_ref().map(Parent::id), Some(first.id));
+    assert!(
+        reply
+            .message_parameters
+            .values()
+            .any(|p| p.object_type == "user" && p.id == env.bob.0),
+        "Mention wurde nicht als Rich Object geliefert: {:?}",
+        reply.message_parameters
+    );
+
+    let rooms = bob.rooms(None).await.unwrap();
+    assert!(rooms.modified_before.is_some());
+    let room = rooms
+        .rooms
+        .iter()
+        .find(|r| r.token == token)
+        .expect("Raum für Bob sichtbar");
+    assert_eq!(room.room_type, RoomType::OneToOne);
+    assert!(room.unread_messages >= 2);
+    assert_eq!(room.last_message.as_ref().map(|m| m.id), Some(reply.id));
+
+    let history = match bob.chat_history(&token, None, 50).await.unwrap() {
+        Fetch::Data(page) => page,
+        Fetch::NotModified => panic!("Verlauf erwartet"),
+    };
+    assert!(history.last_given.is_some());
+    let ids: Vec<i64> = history.messages.iter().map(|m| m.id).collect();
+    assert!(ids.contains(&first.id) && ids.contains(&reply.id));
+    // The conversation also starts with system messages ("conversation created").
+    assert!(history.messages.iter().any(|m| m.is_system()));
+
+    let quiet_start = std::time::Instant::now();
+    let quiet = bob.chat_poll(&token, reply.id, 1).await.unwrap();
+    eprintln!("quiet_poll_ms={}", quiet_start.elapsed().as_millis());
+    assert!(matches!(quiet, Fetch::NotModified));
+
+    let sender = alice.clone();
+    let token_for_sender = token.clone();
+    let late_ref = reference_id("late");
+    let late_ref_for_sender = late_ref.clone();
+    let send_later = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        sender
+            .send_message(&token_for_sender, &text("Noch da?", &late_ref_for_sender))
+            .await
+            .unwrap()
+            .expect("gesendete Nachricht")
+    });
+    let poll_start = std::time::Instant::now();
+    let polled = match bob.chat_poll(&token, reply.id, 15).await.unwrap() {
+        Fetch::Data(page) => page,
+        Fetch::NotModified => panic!("Long-Poll hat die neue Nachricht nicht geliefert"),
+    };
+    let late = send_later.await.unwrap();
+    let poll_latency = poll_start.elapsed();
+    eprintln!("long_poll_returned_after_ms={}", poll_latency.as_millis());
+    assert!(
+        poll_latency < Duration::from_secs(10),
+        "Long-Poll hat bis zum Timeout gewartet statt die Nachricht sofort zu liefern"
+    );
+    assert!(
+        polled
+            .messages
+            .iter()
+            .any(|m| m.id == late.id && m.reference_id == late_ref)
+    );
+
+    bob.mark_read(&token, late.id).await.unwrap();
+    let after_read = bob.room(&token).await.unwrap();
+    assert_eq!(after_read.last_read_message, late.id);
+    assert_eq!(after_read.unread_messages, 0);
+
+    let delta = bob.rooms(rooms.modified_before).await.unwrap();
+    assert!(delta.rooms.iter().any(|r| r.token == token));
+
+    match bob.notifications(None).await.unwrap() {
+        Fetch::Data(NotificationsPage::Items { notifications, .. }) => {
+            assert!(
+                notifications.iter().all(|n| !n.app.is_empty()),
+                "Benachrichtigungen ohne App-Kennung"
+            );
+        }
+        other => panic!("Benachrichtigungen erwartet, erhalten: {other:?}"),
+    }
+}

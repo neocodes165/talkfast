@@ -7,6 +7,18 @@ Schneller, schlanker Linux-Desktop-Client für den Chat von Nextcloud Talk. Er i
 - Planung: [`PLAN.md`](PLAN.md)
 - Prototyp der Chatansicht mit Messwerten: [`spikes/gtk-chat`](spikes/gtk-chat/README.md)
 
+## Entwicklung
+
+```sh
+cargo test --workspace                          # Unit- und Mock-Tests
+scripts/dev-server.sh up                        # lokales Nextcloud 35 + Talk in Docker (Port 18080)
+set -a; . target/dev-server.env; set +a
+cargo test -p talk-api --test live -- --ignored # Tests gegen den lokalen Server
+scripts/dev-server.sh down                      # Container und Testdaten entfernen
+```
+
+`scripts/dev-server.sh` legt die Testnutzer `alice` und `bob` mit Zufallspasswörtern an. Die Zugangsdaten stehen in `target/dev-server.env`, das nicht eingecheckt wird.
+
 ## Lizenz
 
 GPL-3.0-or-later, siehe [`LICENSE`](LICENSE).
