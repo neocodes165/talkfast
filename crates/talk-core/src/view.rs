@@ -83,6 +83,13 @@ pub(crate) fn render_text(text: &str, parameters: &HashMap<String, RichObject>) 
         out.push_str(&rest[..open]);
         let after = &rest[open + 1..];
         match after.find('}') {
+            // An earlier literal "{" must not swallow the next placeholder.
+            Some(close) if after[..close].contains('{') => {
+                let inner = after[..close].rfind('{').expect("checked above");
+                out.push('{');
+                out.push_str(&after[..inner]);
+                rest = &after[inner..];
+            }
             Some(close) => {
                 let key = &after[..close];
                 match parameters.get(key) {
@@ -229,6 +236,10 @@ mod tests {
         assert_eq!(
             render_text("{mention-user1} siehe {file} und {unknown} {", &parameters),
             "@Bob siehe Bericht.pdf und {unknown} {"
+        );
+        assert_eq!(
+            render_text("if (x) { {mention-user1} }", &parameters),
+            "if (x) { @Bob }"
         );
     }
 }

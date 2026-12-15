@@ -12,8 +12,9 @@ pub(crate) type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 // Messages from background tasks to the actor.
 pub(crate) enum Internal {
     LoginSucceeded(Box<talk_auth::Session>),
-    // The server rejected the stored app password (revoked or expired).
-    AuthLost,
+    // The server rejected the stored app password (revoked or expired). Carries the
+    // session generation, so a late message from an old session is ignored.
+    AuthLost { generation: u64 },
 }
 
 pub(crate) enum Flow {
@@ -28,11 +29,13 @@ pub(crate) struct Ctx {
     pub(crate) intervals: SyncIntervals,
     pub(crate) refresh_rooms: Notify,
     pub(crate) outbox_wake: Notify,
+    pub(crate) generation: u64,
     sink: Sink,
     internal: mpsc::UnboundedSender<Internal>,
     own_id: RwLock<String>,
     active_room: Mutex<Option<String>>,
     connection: Mutex<Option<ConnectionState>>,
+    last_error: Mutex<Option<String>>,
 }
 
 impl Ctx {
@@ -43,6 +46,7 @@ impl Ctx {
         sink: Sink,
         internal: mpsc::UnboundedSender<Internal>,
         own_id: String,
+        generation: u64,
     ) -> Self {
         Self {
             client,
@@ -50,11 +54,13 @@ impl Ctx {
             intervals,
             refresh_rooms: Notify::new(),
             outbox_wake: Notify::new(),
+            generation,
             sink,
             internal,
             own_id: RwLock::new(own_id),
             active_room: Mutex::new(None),
             connection: Mutex::new(None),
+            last_error: Mutex::new(None),
         }
     }
 
@@ -83,6 +89,9 @@ impl Ctx {
 
     // Emits only changes, so a flapping task does not flood the UI.
     pub(crate) fn set_connection(&self, state: ConnectionState) {
+        if state == ConnectionState::Online {
+            *self.last_error.lock().expect("error lock") = None;
+        }
         let mut current = self.connection.lock().expect("connection lock");
         if current.as_ref() != Some(&state) {
             *current = Some(state.clone());
@@ -95,7 +104,9 @@ impl Ctx {
     pub(crate) fn handle_error(&self, error: ApiError) -> Flow {
         match error {
             ApiError::Unauthorized => {
-                let _actor_gone = self.internal.send(Internal::AuthLost);
+                let _actor_gone = self.internal.send(Internal::AuthLost {
+                    generation: self.generation,
+                });
                 Flow::Stop
             }
             error if error.is_transient() => {
@@ -105,11 +116,20 @@ impl Ctx {
                 Flow::Retry
             }
             error => {
-                self.emit(Event::Error {
-                    message: error.to_string(),
-                });
+                self.report_once(error.to_string());
                 Flow::Retry
             }
+        }
+    }
+
+    // Repeated identical errors of a retrying task are reported once, until the next
+    // successful request.
+    pub(crate) fn report_once(&self, message: String) {
+        let mut last = self.last_error.lock().expect("error lock");
+        if last.as_deref() != Some(message.as_str()) {
+            *last = Some(message.clone());
+            drop(last);
+            self.emit(Event::Error { message });
         }
     }
 }

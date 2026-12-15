@@ -48,6 +48,12 @@ async fn server() -> MockServer {
             }])),
         ),
     ];
+    let single_room = routes[2].2["ocs"]["data"][0].clone();
+    Mock::given(method("GET"))
+        .and(path(format!("/ocs/v2.php/apps/spreed/api/v4/room/{TOKEN}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(single_room)))
+        .mount(&server)
+        .await;
     for (verb, route, body) in routes {
         Mock::given(method(verb))
             .and(path(route))
@@ -206,4 +212,57 @@ async fn rejected_message_is_marked_failed_and_can_be_discarded() {
         Event::Outbox { pending, .. } if pending.is_empty() => Some(()),
         _ => None,
     });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn logout_without_session_still_answers_and_cleans_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sender, events) = channel();
+    let sender = std::sync::Mutex::new(sender);
+    let store = Arc::new(MemoryStore::default());
+    let core = Core::start(
+        CoreConfig {
+            data_dir: dir.path().to_owned(),
+            intervals: SyncIntervals::default(),
+        },
+        {
+            let store = store.clone();
+            async move { Ok(store) }
+        },
+        move |event| {
+            let _test_ended = sender.lock().unwrap().send(event);
+        },
+    )
+    .unwrap();
+    let client = Client { events, core };
+    wait_for(&client, "LoginRequired", |e| {
+        matches!(e, Event::LoginRequired { .. }).then_some(())
+    });
+    client.core.send(Command::Logout);
+    let warning = wait_for(&client, "LoggedOut", |e| match e {
+        Event::LoggedOut { warning } => Some(warning.clone()),
+        _ => None,
+    });
+    assert!(warning.is_none(), "{warning:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn opening_a_room_that_is_gone_reports_once_and_stops() {
+    let server = server().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room/gone"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::OpenRoom {
+        token: "gone".into(),
+    });
+    let message = wait_for(&client, "Fehlermeldung", |e| match e {
+        Event::Error { message } => Some(message.clone()),
+        _ => None,
+    });
+    assert!(message.contains("nicht mehr verfügbar"), "{message}");
 }

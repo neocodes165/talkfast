@@ -92,6 +92,17 @@ fn rooms_round_trip_and_full_list_removes_left_rooms() {
     assert_eq!(rooms[0].room.display_name, "Raum old");
     assert_eq!(rooms[0].room.room_type, talk_api::RoomType::Group);
     assert!(db.messages("left", None, 10).unwrap().is_empty());
+
+    // A room with an unsent message survives until the message is discarded.
+    db.upsert_rooms(&[room("queued", 5)]).unwrap();
+    let entry = db.enqueue("queued", "noch offen", None, false).unwrap();
+    db.replace_rooms(&[room("old", 30), room("new", 20)])
+        .unwrap();
+    assert!(db.room("queued").unwrap().is_some());
+    db.remove_from_outbox(entry.local_id).unwrap();
+    db.replace_rooms(&[room("old", 30), room("new", 20)])
+        .unwrap();
+    assert!(db.room("queued").unwrap().is_none());
 }
 
 #[test]

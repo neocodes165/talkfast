@@ -5,7 +5,7 @@ use std::thread::JoinHandle as ThreadHandle;
 use talk_api::TalkClient;
 use talk_auth::{Account, AuthError, CredentialStore};
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::cache;
 use crate::config::CoreConfig;
@@ -76,6 +76,8 @@ struct Session {
     ctx: Arc<Ctx>,
     tasks: Vec<JoinHandle<()>>,
     chat: Option<JoinHandle<()>>,
+    // Short-lived requests (older messages, read markers) of this session.
+    requests: JoinSet<()>,
 }
 
 struct Actor<S> {
@@ -85,6 +87,7 @@ struct Actor<S> {
     internal: mpsc::UnboundedSender<Internal>,
     session: Option<Session>,
     login: Option<JoinHandle<()>>,
+    generation: u64,
 }
 
 async fn run<S, F>(
@@ -114,6 +117,7 @@ async fn run<S, F>(
         internal,
         session: None,
         login: None,
+        generation: 0,
     };
     actor.restore().await;
     loop {
@@ -175,6 +179,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             .ok()
             .flatten()
             .unwrap_or_else(|| account.login_name.clone());
+        self.generation += 1;
         let ctx = Arc::new(Ctx::new(
             client,
             store,
@@ -182,6 +187,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             self.sink.clone(),
             self.internal.clone(),
             own_id,
+            self.generation,
         ));
         self.emit(Event::LoggedIn {
             account: AccountInfo {
@@ -199,11 +205,13 @@ impl<S: CredentialStore + 'static> Actor<S> {
             ctx,
             tasks,
             chat: None,
+            requests: JoinSet::new(),
         });
     }
 
     async fn stop_session(&mut self) {
-        if let Some(session) = self.session.take() {
+        if let Some(mut session) = self.session.take() {
+            session.requests.shutdown().await;
             for task in session.tasks.iter().chain(session.chat.iter()) {
                 task.abort();
             }
@@ -285,7 +293,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 ctx.set_active(None);
             }
             Command::LoadOlder { token, before } => {
-                tokio::spawn(chat::load_older(ctx, token, before));
+                session.requests.spawn(chat::load_older(ctx, token, before));
             }
             Command::Send {
                 token,
@@ -355,7 +363,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 }
                 rooms::emit_rooms(&ctx).await;
                 // Failures are retried by the room sync, which pushes local markers.
-                tokio::spawn(async move {
+                session.requests.spawn(async move {
                     if ctx.client.mark_read(&token, message_id).await.is_err() {
                         ctx.refresh_rooms.notify_one();
                     }
@@ -378,19 +386,24 @@ impl<S: CredentialStore + 'static> Actor<S> {
         }
     }
 
+    // Also works without a running session (after AuthLost or a failed start): local
+    // credentials, cache and cache key are removed in any case.
     async fn logout(&mut self) {
-        let Some(session) = &self.session else {
-            return;
-        };
-        let client = session.ctx.client.clone();
+        if let Some(login) = self.login.take() {
+            login.abort();
+        }
+        let client = self.session.as_ref().map(|s| s.ctx.client.clone());
         self.stop_session().await;
-        let warning = match talk_auth::logout(&*self.credentials, &client).await {
-            Ok(outcome) => outcome.server_error.map(|error| {
-                format!(
-                    "Das App-Passwort konnte auf dem Server nicht widerrufen werden ({error}). Bitte in den Nextcloud-Einstellungen unter „Sicherheit“ entfernen."
-                )
-            }),
-            Err(error) => Some(error.to_string()),
+        let warning = match client {
+            Some(client) => match talk_auth::logout(&*self.credentials, &client).await {
+                Ok(outcome) => outcome.server_error.map(|error| {
+                    format!(
+                        "Das App-Passwort konnte auf dem Server nicht widerrufen werden ({error}). Bitte in den Nextcloud-Einstellungen unter „Sicherheit“ entfernen."
+                    )
+                }),
+                Err(error) => Some(error.to_string()),
+            },
+            None => self.credentials.delete().await.err().map(|e| e.to_string()),
         };
         let warning = match cache::remove(&self.config.data_dir, &*self.credentials).await {
             Ok(()) => warning,
@@ -403,19 +416,27 @@ impl<S: CredentialStore + 'static> Actor<S> {
         match message {
             Internal::LoginSucceeded(session) => {
                 self.login = None;
-                self.stop_session().await;
+                // Without a keyring neither the login nor the cache key can be kept;
+                // the new app password is revoked so it does not stay valid unused.
                 if let Err(error) = session.save(&*self.credentials).await {
-                    self.emit(Event::Error {
+                    let _revoke_failure_ignored = session.client.delete_app_password().await;
+                    self.emit(Event::LoginFailed {
                         message: format!(
-                            "Die Anmeldung gilt nur bis zum Beenden, weil sie nicht im Schlüsselbund gespeichert werden konnte: {error}"
+                            "Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden: {error}"
                         ),
                     });
+                    return;
                 }
+                // Switching accounts: the previous app password is revoked as on logout.
+                if let Some(previous) = &self.session {
+                    let _revoke_failure_ignored = previous.ctx.client.delete_app_password().await;
+                }
+                self.stop_session().await;
                 let session = *session;
                 self.start_session(session.account, session.client).await;
             }
-            Internal::AuthLost => {
-                if self.session.is_none() {
+            Internal::AuthLost { generation } => {
+                if self.session.as_ref().map(|s| s.ctx.generation) != Some(generation) {
                     return;
                 }
                 self.stop_session().await;

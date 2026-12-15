@@ -168,13 +168,15 @@ impl Db {
     }
 
     // Full room list from the server: rooms missing from it were left or deleted,
-    // and their messages go with them.
+    // and their messages go with them. Rooms with queued outgoing messages stay until
+    // the user has seen those messages fail and discarded them.
     pub fn replace_rooms(&self, rooms: &[Room]) -> Result<()> {
         self.upsert_rooms(rooms)?;
         let tokens = serde_json::to_string(&rooms.iter().map(|r| &r.token).collect::<Vec<_>>())?;
         self.conn
             .prepare_cached(
-                "DELETE FROM room WHERE token NOT IN (SELECT value FROM json_each(?1))",
+                "DELETE FROM room WHERE token NOT IN (SELECT value FROM json_each(?1))
+                 AND token NOT IN (SELECT room_token FROM outbox)",
             )?
             .execute([tokens])?;
         Ok(())

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use talk_api::{ApiError, OutgoingMessage};
@@ -30,8 +31,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
         });
     }
     let mut backoff = Backoff::new(ctx.intervals.backoff_min, ctx.intervals.backoff_max);
+    // Entries the server accepted but the cache failed to remove; never sent twice
+    // while the app runs.
+    let mut sent = HashSet::new();
     loop {
-        match send_pending(&ctx).await {
+        match send_pending(&ctx, &mut sent).await {
             Some(Flow::Stop) => return,
             Some(Flow::Retry) => {
                 tokio::select! {
@@ -48,7 +52,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
 }
 
 // None when the queue is empty or only holds failed entries.
-async fn send_pending(ctx: &Ctx) -> Option<Flow> {
+async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
     let entries = match ctx.store.read(|db| db.outbox(None)).await {
         Ok(entries) => entries,
         Err(error) => {
@@ -58,10 +62,11 @@ async fn send_pending(ctx: &Ctx) -> Option<Flow> {
             return Some(Flow::Retry);
         }
     };
-    for entry in entries
+    let pending: Vec<_> = entries
         .into_iter()
-        .filter(|e| e.state == OutboxState::Pending)
-    {
+        .filter(|e| e.state == OutboxState::Pending && !sent.contains(&e.local_id))
+        .collect();
+    for entry in pending {
         let token = entry.room_token.clone();
         let local_id = entry.local_id;
         if set_state(ctx, local_id, OutboxState::Sending)
@@ -79,6 +84,7 @@ async fn send_pending(ctx: &Ctx) -> Option<Flow> {
         };
         match ctx.client.send_message(&token, &outgoing).await {
             Ok(Some(message)) => {
+                sent.insert(local_id);
                 // Stored without extending the history window: messages between the
                 // window and this one are still unknown and arrive with the next poll.
                 let room = token.clone();
@@ -97,6 +103,7 @@ async fn send_pending(ctx: &Ctx) -> Option<Flow> {
                     ctx.emit(Event::Error {
                         message: error.to_string(),
                     });
+                    let _failure_reported = remove(ctx, local_id).await;
                 } else if ctx.is_active(&token) {
                     ctx.emit(Event::TimelineAppended {
                         token: token.clone(),
@@ -106,15 +113,8 @@ async fn send_pending(ctx: &Ctx) -> Option<Flow> {
                 ctx.refresh_rooms.notify_one();
             }
             Ok(None) => {
-                let removed = ctx
-                    .store
-                    .write(move |db| db.remove_from_outbox(local_id))
-                    .await;
-                if let Err(error) = removed {
-                    ctx.emit(Event::Error {
-                        message: error.to_string(),
-                    });
-                }
+                sent.insert(local_id);
+                let _failure_reported = remove(ctx, local_id).await;
             }
             Err(error) if error.is_transient() => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Pending).await;
@@ -135,6 +135,17 @@ async fn send_pending(ctx: &Ctx) -> Option<Flow> {
         emit_outbox(ctx, &token).await;
     }
     None
+}
+
+async fn remove(ctx: &Ctx, local_id: i64) -> Result<(), ()> {
+    ctx.store
+        .write(move |db| db.remove_from_outbox(local_id))
+        .await
+        .map_err(|error| {
+            ctx.emit(Event::Error {
+                message: error.to_string(),
+            });
+        })
 }
 
 async fn set_state(ctx: &Ctx, local_id: i64, state: OutboxState) -> Result<(), ()> {

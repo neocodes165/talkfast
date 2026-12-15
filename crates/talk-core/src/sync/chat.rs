@@ -203,17 +203,60 @@ async fn catch_up(ctx: &Ctx, token: &str, window: Option<HistoryWindow>) -> Resu
     }
 }
 
+// The room no longer exists for this user (removed, deleted). The next full room
+// sync drops it from the list.
+fn room_gone(ctx: &Ctx, error: &ApiError) -> bool {
+    let gone = matches!(
+        error,
+        ApiError::NotFound | ApiError::Status { status: 403, .. }
+    );
+    if gone {
+        ctx.emit(Event::Error {
+            message: "Diese Unterhaltung ist nicht mehr verfügbar".to_owned(),
+        });
+        ctx.refresh_rooms.notify_one();
+    }
+    gone
+}
+
+// Rooms opened before the room list synced (fresh cache) are fetched first: cached
+// messages reference their room.
+async fn ensure_room(ctx: &Ctx, token: &str) -> Result<(), SyncError> {
+    let room = token.to_owned();
+    if ctx.store.read(move |db| db.room(&room)).await?.is_some() {
+        return Ok(());
+    }
+    let fetched = ctx.client.room(token).await?;
+    ctx.store
+        .write(move |db| db.upsert_rooms(&[fetched]))
+        .await?;
+    Ok(())
+}
+
 // Syncs the open room: cached timeline at once, then catch-up and long-polling
 // until the task is aborted.
 pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
+    let mut backoff = Backoff::new(ctx.intervals.backoff_min, ctx.intervals.backoff_max);
+    while let Err(error) = ensure_room(&ctx, &token).await {
+        if let SyncError::Api(api) = &error
+            && room_gone(&ctx, api)
+        {
+            return;
+        }
+        match handle(&ctx, error) {
+            Flow::Stop => return,
+            Flow::Retry => tokio::time::sleep(backoff.next()).await,
+        }
+    }
+    backoff.reset();
     emit_outbox(&ctx, &token).await;
     let Some(window) = report(&ctx, emit_cached(&ctx, &token).await) else {
         return;
     };
-    let mut backoff = Backoff::new(ctx.intervals.backoff_min, ctx.intervals.backoff_max);
     let mut after = loop {
         match catch_up(&ctx, &token, window).await {
             Ok(after) => break after,
+            Err(SyncError::Api(error)) if room_gone(&ctx, &error) => return,
             Err(error) => match handle(&ctx, error) {
                 Flow::Stop => return,
                 Flow::Retry => tokio::time::sleep(backoff.next()).await,
@@ -238,6 +281,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
                 ctx.set_connection(ConnectionState::Online);
                 backoff.reset();
             }
+            Err(error) if room_gone(&ctx, &error) => return,
             Err(error) => match ctx.handle_error(error) {
                 Flow::Stop => return,
                 Flow::Retry => tokio::time::sleep(backoff.next()).await,
@@ -298,27 +342,34 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
     let room = token.clone();
     let stored = messages.clone();
     let complete = messages.is_empty();
+    let fetched_before = window.oldest_id;
     let written = ctx
         .store
         .write(move |db| {
+            // The window may have been reset meanwhile (gap reload); this page would
+            // then not connect to it and is dropped.
+            let Some(current) = db
+                .history_window(&room)?
+                .filter(|w| w.oldest_id == fetched_before)
+            else {
+                return Ok(false);
+            };
             db.store_messages(&room, &stored)?;
-            if let Some(current) = db.history_window(&room)? {
-                let oldest = stored
-                    .first()
-                    .map_or(current.oldest_id, |m| m.id.min(current.oldest_id));
-                db.set_history_window(
-                    &room,
-                    HistoryWindow {
-                        oldest_id: oldest,
-                        complete: complete || current.complete,
-                        ..current
-                    },
-                )?;
-            }
-            Ok(())
+            let oldest = stored
+                .first()
+                .map_or(current.oldest_id, |m| m.id.min(current.oldest_id));
+            db.set_history_window(
+                &room,
+                HistoryWindow {
+                    oldest_id: oldest,
+                    complete: complete || current.complete,
+                    ..current
+                },
+            )?;
+            Ok(true)
         })
         .await;
-    if report(&ctx, written).is_some() {
+    if report(&ctx, written) == Some(true) {
         ctx.emit(Event::TimelinePrepended {
             token,
             messages: timeline(&messages, &own_id),
