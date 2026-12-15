@@ -1,0 +1,22 @@
+[package]
+name = "talk-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+talk-api = { path = "../talk-api" }
+talk-auth = { path = "../talk-auth" }
+talk-store = { path = "../talk-store" }
+tokio = { workspace = true, features = ["sync", "macros"] }
+url.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tokio = { workspace = true, features = ["sync", "macros", "rt-multi-thread", "time"] }
+serde_json.workspace = true
+tempfile = "3"
+wiremock.workspace = true
+
+[lints]
+workspace = true

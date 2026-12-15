@@ -223,3 +223,34 @@ impl CredentialStore for MemoryStore {
         Ok(())
     }
 }
+
+// Lets the app keep a handle to the store it gave to the core.
+impl<T: CredentialStore> CredentialStore for std::sync::Arc<T> {
+    fn load(&self) -> impl Future<Output = Result<Option<StoredLogin>>> + Send {
+        (**self).load()
+    }
+
+    fn save(
+        &self,
+        account: &Account,
+        app_password: &SecretString,
+    ) -> impl Future<Output = Result<()>> + Send {
+        (**self).save(account, app_password)
+    }
+
+    fn delete(&self) -> impl Future<Output = Result<()>> + Send {
+        (**self).delete()
+    }
+
+    fn load_database_key(&self) -> impl Future<Output = Result<Option<SecretString>>> + Send {
+        (**self).load_database_key()
+    }
+
+    fn save_database_key(&self, key: &SecretString) -> impl Future<Output = Result<()>> + Send {
+        (**self).save_database_key(key)
+    }
+
+    fn delete_database_key(&self) -> impl Future<Output = Result<()>> + Send {
+        (**self).delete_database_key()
+    }
+}

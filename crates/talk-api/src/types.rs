@@ -186,6 +186,12 @@ pub struct Room {
     pub last_message: Option<Box<Message>>,
     pub status: Option<String>,
     pub status_message: Option<String>,
+    // The current user as a participant; differs from the login name with some
+    // user backends (e.g. user_oidc).
+    #[serde(default)]
+    pub actor_type: String,
+    #[serde(default)]
+    pub actor_id: String,
 }
 
 impl Room {

@@ -2267,6 +2267,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talk-core"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "talk-api",
+ "talk-auth",
+ "talk-store",
+ "tempfile",
+ "tokio",
+ "url",
+ "wiremock",
+]
+
+[[package]]
 name = "talk-store"
 version = "0.1.0"
 dependencies = [
