@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use talk_api::{ApiError, OutgoingMessage};
+use talk_api::{ApiError, Fetch, Message, OutgoingMessage};
 use talk_store::OutboxState;
 
 use crate::backoff::Backoff;
@@ -32,7 +32,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
     }
     let mut backoff = Backoff::new(ctx.intervals.backoff_min, ctx.intervals.backoff_max);
     // Entries the server accepted but the cache failed to remove; never sent twice
-    // while the app runs.
+    // while the app runs. Keyed by reference id: the cache reuses local ids.
     let mut sent = HashSet::new();
     loop {
         match send_pending(&ctx, &mut sent).await {
@@ -52,7 +52,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
 }
 
 // None when the queue is empty or only holds failed entries.
-async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
+async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
     let entries = match ctx.store.read(|db| db.outbox(None)).await {
         Ok(entries) => entries,
         Err(error) => {
@@ -62,13 +62,21 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
             return Some(Flow::Retry);
         }
     };
+    let mut retained = HashSet::new();
+    for entry in entries.iter().filter(|e| sent.contains(&e.reference_id)) {
+        if remove(ctx, entry.local_id).await.is_err() {
+            retained.insert(entry.reference_id.clone());
+        }
+    }
+    *sent = retained;
     let pending: Vec<_> = entries
         .into_iter()
-        .filter(|e| e.state == OutboxState::Pending && !sent.contains(&e.local_id))
+        .filter(|e| e.state == OutboxState::Pending && !sent.contains(&e.reference_id))
         .collect();
     for entry in pending {
         let token = entry.room_token.clone();
         let local_id = entry.local_id;
+        let reference_id = entry.reference_id.clone();
         if set_state(ctx, local_id, OutboxState::Sending)
             .await
             .is_err()
@@ -76,15 +84,22 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
             return Some(Flow::Retry);
         }
         emit_outbox(ctx, &token).await;
-        let outgoing = OutgoingMessage {
-            message: entry.message,
-            reply_to: entry.reply_to,
-            reference_id: entry.reference_id,
-            silent: entry.silent,
+        let result = match delivered_earlier(ctx, &token, &entry.reference_id, entry.attempts).await
+        {
+            Ok(Some(message)) => Ok(Some(message)),
+            Ok(None) => {
+                let outgoing = OutgoingMessage {
+                    message: entry.message,
+                    reply_to: entry.reply_to,
+                    reference_id: entry.reference_id,
+                    silent: entry.silent,
+                };
+                ctx.client.send_message(&token, &outgoing).await
+            }
+            Err(error) => Err(error),
         };
-        match ctx.client.send_message(&token, &outgoing).await {
+        match result {
             Ok(Some(message)) => {
-                sent.insert(local_id);
                 // Stored without extending the history window: messages between the
                 // window and this one are still unknown and arrive with the next poll.
                 let room = token.clone();
@@ -103,7 +118,9 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
                     ctx.emit(Event::Error {
                         message: error.to_string(),
                     });
-                    let _failure_reported = remove(ctx, local_id).await;
+                    if remove(ctx, local_id).await.is_err() {
+                        sent.insert(reference_id.clone());
+                    }
                 } else if ctx.is_active(&token) {
                     ctx.emit(Event::TimelineAppended {
                         token: token.clone(),
@@ -113,8 +130,9 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
                 ctx.refresh_rooms.notify_one();
             }
             Ok(None) => {
-                sent.insert(local_id);
-                let _failure_reported = remove(ctx, local_id).await;
+                if remove(ctx, local_id).await.is_err() {
+                    sent.insert(reference_id.clone());
+                }
             }
             Err(error) if error.is_transient() => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Pending).await;
@@ -135,6 +153,34 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<i64>) -> Option<Flow> {
         emit_outbox(ctx, &token).await;
     }
     None
+}
+
+// A failed attempt may still have reached the server (timeout after the request was
+// sent). Talk does not deduplicate by reference id, so before repeating a send the
+// newest messages are searched for it. Requests arriving at the same moment remain a
+// gap.
+const DELIVERY_CHECK_LIMIT: u32 = 100;
+
+async fn delivered_earlier(
+    ctx: &Ctx,
+    token: &str,
+    reference_id: &str,
+    attempts: i64,
+) -> Result<Option<Message>, ApiError> {
+    if attempts == 0 {
+        return Ok(None);
+    }
+    match ctx
+        .client
+        .chat_history(token, None, DELIVERY_CHECK_LIMIT)
+        .await?
+    {
+        Fetch::Data(page) => Ok(page
+            .messages
+            .into_iter()
+            .find(|m| m.reference_id == reference_id)),
+        Fetch::NotModified => Ok(None),
+    }
 }
 
 async fn remove(ctx: &Ctx, local_id: i64) -> Result<(), ()> {

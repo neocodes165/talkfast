@@ -292,9 +292,21 @@ pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
 
 // Older messages before `before`: from the cache if present, else from the server.
 pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
+    if !load_older_page(&ctx, token.clone(), before).await {
+        // Failed requests still answer, so the view can ask again later.
+        ctx.emit(Event::TimelinePrepended {
+            token,
+            messages: Vec::new(),
+            complete: false,
+        });
+    }
+}
+
+// True when a TimelinePrepended event was emitted.
+async fn load_older_page(ctx: &Arc<Ctx>, token: String, before: i64) -> bool {
     let room = token.clone();
     let Some((cached, window)) = report(
-        &ctx,
+        ctx,
         ctx.store
             .read(move |db| {
                 Ok((
@@ -304,7 +316,7 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
             })
             .await,
     ) else {
-        return;
+        return false;
     };
     let own_id = ctx.own_id();
     if let Some(first) = cached.first() {
@@ -313,7 +325,7 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
             complete: window.is_some_and(|w| w.complete && first.id <= w.oldest_id),
             messages: timeline(&cached, &own_id),
         });
-        return;
+        return true;
     }
     let Some(window) = window.filter(|w| !w.complete && w.oldest_id > 0) else {
         ctx.emit(Event::TimelinePrepended {
@@ -321,7 +333,7 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
             messages: Vec::new(),
             complete: true,
         });
-        return;
+        return true;
     };
     let page = match ctx
         .client
@@ -331,7 +343,7 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
         Ok(page) => page,
         Err(error) => {
             let _flow = ctx.handle_error(error);
-            return;
+            return false;
         }
     };
     let mut messages = match page {
@@ -369,11 +381,13 @@ pub(crate) async fn load_older(ctx: Arc<Ctx>, token: String, before: i64) {
             Ok(true)
         })
         .await;
-    if report(&ctx, written) == Some(true) {
-        ctx.emit(Event::TimelinePrepended {
-            token,
-            messages: timeline(&messages, &own_id),
-            complete,
-        });
+    if report(ctx, written) != Some(true) {
+        return false;
     }
+    ctx.emit(Event::TimelinePrepended {
+        token,
+        messages: timeline(&messages, &own_id),
+        complete,
+    });
+    true
 }
