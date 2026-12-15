@@ -1,0 +1,6 @@
+src/chat.rs
+src/i18n.rs
+src/login.rs
+src/main.rs
+src/rooms.rs
+src/window.rs

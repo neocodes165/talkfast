@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/talk-api", "crates/talk-auth", "crates/talk-core", "crates/talk-store", "spikes/gtk-chat"]
+members = ["crates/talk-api", "crates/talk-auth", "crates/talk-core", "crates/talk-store", "crates/talkfast", "spikes/gtk-chat"]
 
 [workspace.package]
 edition = "2024"

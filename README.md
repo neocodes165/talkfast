@@ -23,6 +23,29 @@ scripts/dev-server.sh down                      # Container und Testdaten entfer
 
 Der Schlüsselbund-Test schreibt einen Testeintrag (Anwendung `talkfast-test`) in den Schlüsselbund der Sitzung und löscht ihn danach wieder.
 
+### App starten
+
+```sh
+cargo run -p talkfast                           # Sprache folgt dem System (Deutsch oder Englisch)
+LANGUAGE=en cargo run -p talkfast               # Englisch erzwingen
+```
+
+Voraussetzungen: GTK ≥ 4.14, libadwaita ≥ 1.5, gettext (`msgfmt`) zum Bauen, ein Secret-Service-Schlüsselbund (z. B. GNOME Keyring oder KWallet). Die App speichert ihren Cache unter `$XDG_DATA_HOME/talkfast`. Die App-ID `org.example.TalkFast` ist ein Platzhalter, bis die endgültige ID feststeht.
+
+### Übersetzungen
+
+Quelltexte sind englisch, Übersetzungen liegen in `crates/talkfast/po/`. Nach Textänderungen Vorlage und Kataloge aktualisieren:
+
+```sh
+cd crates/talkfast
+xgettext --from-code=UTF-8 --language=Rust --keyword=gettext --keyword=ngettext:1,2 \
+  --keyword=gettext_f --keyword=ngettext_f:1,2 --add-comments=Translators \
+  --package-name=talkfast --files-from=po/POTFILES -o po/talkfast.pot
+msgmerge --update --backup=none po/de.po po/talkfast.pot
+```
+
+Neue Sprachen kommen in `po/LINGUAS`.
+
 ## Lizenz
 
 GPL-3.0-or-later, siehe [`LICENSE`](LICENSE).
