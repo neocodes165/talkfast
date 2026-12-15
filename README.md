@@ -14,10 +14,13 @@ cargo test --workspace                          # Unit- und Mock-Tests
 scripts/dev-server.sh up                        # lokales Nextcloud 35 + Talk in Docker (Port 18080)
 set -a; . target/dev-server.env; set +a
 cargo test -p talk-api --test live -- --ignored # Tests gegen den lokalen Server
+cargo test -p talk-auth --test live -- --ignored --test-threads=1 # Login, Logout, Schlüsselbund
 scripts/dev-server.sh down                      # Container und Testdaten entfernen
 ```
 
 `scripts/dev-server.sh` legt die Testnutzer `alice` und `bob` mit Zufallspasswörtern an. Die Zugangsdaten stehen in `target/dev-server.env`, das nicht eingecheckt wird.
+
+Der Schlüsselbund-Test schreibt einen Testeintrag (Anwendung `talkfast-test`) in den Schlüsselbund der Sitzung und löscht ihn danach wieder.
 
 ## Lizenz
 
