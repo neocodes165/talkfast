@@ -7,6 +7,7 @@ use talk_core::{Command, ConnectionState, Event};
 use crate::chat::{self, ChatView};
 use crate::i18n::{gettext, gettext_f};
 use crate::login::LoginPage;
+use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
 
 pub type Dispatch = Rc<dyn Fn(Command)>;
@@ -16,10 +17,12 @@ pub struct Window {
     stack: gtk::Stack,
     toasts: adw::ToastOverlay,
     banner: adw::Banner,
+    split: adw::NavigationSplitView,
     keyring: adw::StatusPage,
     login: Rc<LoginPage>,
     rooms: Rc<RoomList>,
     chat: Rc<ChatView>,
+    notifier: Rc<Notifier>,
     dispatch: Dispatch,
 }
 
@@ -31,7 +34,10 @@ impl Window {
 
         let login = LoginPage::new(dispatch.clone());
         let chat = ChatView::new(dispatch.clone());
+        let notifier = Rc::new(Notifier::default());
         let chat_for_rooms = Rc::downgrade(&chat);
+        let notifier_for_rooms = Rc::downgrade(&notifier);
+        let app_for_rooms = app.downgrade();
         let split = adw::NavigationSplitView::builder()
             .min_sidebar_width(260.0)
             .build();
@@ -40,6 +46,11 @@ impl Window {
             move |room| {
                 if let Some(chat) = chat_for_rooms.upgrade() {
                     chat.open(&room.token, &room.name, &unread_subtitle(room));
+                }
+                if let (Some(notifier), Some(app)) =
+                    (notifier_for_rooms.upgrade(), app_for_rooms.upgrade())
+                {
+                    notifier.withdraw_room(app.upcast_ref(), &room.token);
                 }
                 if let Some(split) = split_for_rooms.upgrade() {
                     split.set_show_content(true);
@@ -96,10 +107,12 @@ impl Window {
             stack,
             toasts,
             banner,
+            split,
             keyring,
             login,
             rooms,
             chat,
+            notifier,
             dispatch,
         });
         this.install_actions();
@@ -167,7 +180,30 @@ impl Window {
         self.toasts.add_toast(toast);
     }
 
+    // Opens a conversation from a desktop notification.
+    pub fn open_room(&self, token: &str) {
+        self.window.present();
+        self.rooms.open(token);
+    }
+
+    fn withdraw_notifications(&self) {
+        if let Some(app) = self.window.application() {
+            self.notifier.withdraw_all(app.upcast_ref());
+        }
+    }
+
+    // The conversation is on screen: window focused and, in the narrow layout, the
+    // chat pane shown instead of the room list.
+    fn visible_room(&self) -> Option<String> {
+        let chat_shown = !self.split.is_collapsed() || self.split.shows_content();
+        (self.window.is_active() && chat_shown)
+            .then(|| self.chat.token())
+            .flatten()
+    }
+
     fn show_login(&self, reason: Option<&str>) {
+        // Notifications of the ended session can no longer be followed.
+        self.withdraw_notifications();
         self.chat.close();
         self.rooms.clear();
         self.banner.set_revealed(false);
@@ -190,6 +226,7 @@ impl Window {
             Event::LoginPageReady { url } => self.login.page_ready(url.as_str()),
             Event::LoginFailed { message } => self.login.failed(&message),
             Event::LoggedIn { account } => {
+                self.withdraw_notifications();
                 let host = account.server.host_str().unwrap_or_default();
                 self.rooms
                     .title
@@ -232,6 +269,24 @@ impl Window {
             Event::Connection(state) => {
                 self.banner
                     .set_revealed(matches!(state, ConnectionState::Offline { .. }));
+            }
+            Event::Notifications(items) => {
+                // Nothing to announce for the conversation the user is looking at.
+                let visible = self.visible_room();
+                let items: Vec<_> = items
+                    .into_iter()
+                    .filter(|n| visible.is_none() || n.token != visible)
+                    .collect();
+                if let Some(app) = self.window.application()
+                    && !items.is_empty()
+                {
+                    self.notifier.show(app.upcast_ref(), items);
+                }
+            }
+            Event::NotificationsWithdrawn(ids) => {
+                if let Some(app) = self.window.application() {
+                    self.notifier.withdraw(app.upcast_ref(), &ids);
+                }
             }
             Event::Error { message } => self.toast(&message),
         }

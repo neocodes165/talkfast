@@ -3,6 +3,17 @@ use url::Url;
 
 use crate::view::{MessageView, PendingMessage, RoomSummary};
 
+// A Talk notification for the desktop. Title and body are localised by the server
+// in the user's Nextcloud language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotificationView {
+    pub id: i64,
+    // Room to open on activation, when the notification belongs to one.
+    pub token: Option<String>,
+    pub title: String,
+    pub body: String,
+}
+
 #[derive(Debug)]
 pub enum Command {
     // Login Flow v2; answered with LoginPageReady, then LoggedIn or LoginFailed.
@@ -109,6 +120,10 @@ pub enum Event {
         pending: Vec<PendingMessage>,
     },
     Connection(ConnectionState),
+    // New notifications to show on the desktop, oldest first.
+    Notifications(Vec<NotificationView>),
+    // Server-side notification ids that were read or removed elsewhere.
+    NotificationsWithdrawn(Vec<i64>),
     Error {
         message: String,
     },

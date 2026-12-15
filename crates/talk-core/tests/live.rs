@@ -59,6 +59,8 @@ fn start(dir: &std::path::Path, store: Arc<MemoryStore>) -> Client {
             poll_timeout_secs: 10,
             backoff_min: Duration::from_millis(200),
             backoff_max: Duration::from_secs(2),
+            notifications: Duration::from_millis(500),
+            notifications_unavailable: Duration::from_secs(5),
         },
     };
     let core = Core::start(config, async move { Ok(store) }, move |event| {
@@ -183,6 +185,47 @@ async fn two_cores_chat_mark_read_restart_and_logout() {
         _ => None,
     });
 
+    // A mention creates a Talk notification for Bob; reading removes it again.
+    let mention = format!("Frage an @{}", bob_user.0);
+    alice.core.send(Command::Send {
+        token: token.clone(),
+        text: mention.clone(),
+        reply_to: None,
+    });
+    // Message and notification arrive in either order.
+    let (mut notified, mut mentioned) = (None, None);
+    wait_for(&bob, "Erwähnung und Benachrichtigung bei Bob", |e| {
+        match e {
+            Event::Notifications(items) => {
+                notified = items
+                    .iter()
+                    .find(|n| n.token.as_deref() == Some(token.as_str()))
+                    .cloned()
+                    .or(notified.take());
+            }
+            Event::TimelineAppended { token: t, messages } if *t == token => {
+                mentioned = messages
+                    .iter()
+                    .find(|m| m.text.starts_with("Frage an"))
+                    .cloned()
+                    .or(mentioned.take());
+            }
+            _ => {}
+        }
+        (notified.is_some() && mentioned.is_some()).then_some(())
+    });
+    let (notified, mentioned) = (notified.unwrap(), mentioned.unwrap());
+    eprintln!("notification: {:?} / {:?}", notified.title, notified.body);
+    bob.core.send(Command::MarkRead {
+        token: token.clone(),
+        message_id: mentioned.id,
+    });
+    let withdrawn = wait_for(&bob, "zurückgezogene Benachrichtigung", |e| match e {
+        Event::NotificationsWithdrawn(ids) => Some(ids.clone()),
+        _ => None,
+    });
+    assert!(withdrawn.contains(&notified.id));
+
     // Restart: the room list must come from the cache right after LoggedIn.
     drop(bob);
     let bob = start(bob_dir.path(), bob_store.clone());
@@ -204,7 +247,7 @@ async fn two_cores_chat_mark_read_restart_and_logout() {
         room.preview
             .as_deref()
             .unwrap_or_default()
-            .contains("Hallo aus dem Kern-Test")
+            .contains("Frage an")
     );
 
     alice.core.send(Command::Logout);

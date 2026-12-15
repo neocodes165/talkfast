@@ -11,6 +11,11 @@ pub struct SyncIntervals {
     // Retry back-off after errors; talk-android uses 1 s to 60 s.
     pub backoff_min: Duration,
     pub backoff_max: Duration,
+    // Notifications are polled until notify_push is supported (M2). The 30 s are an
+    // assumption, to be checked against server load in the beta.
+    pub notifications: Duration,
+    // HTTP 204: no app creates notifications; the API docs ask to poll at most hourly.
+    pub notifications_unavailable: Duration,
 }
 
 impl Default for SyncIntervals {
@@ -21,6 +26,8 @@ impl Default for SyncIntervals {
             poll_timeout_secs: talk_api::MAX_POLL_TIMEOUT_SECS,
             backoff_min: Duration::from_secs(1),
             backoff_max: Duration::from_secs(60),
+            notifications: Duration::from_secs(30),
+            notifications_unavailable: Duration::from_secs(3600),
         }
     }
 }

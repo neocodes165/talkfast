@@ -19,6 +19,7 @@ pub struct RoomList {
     active: RefCell<Option<String>>,
     // Focus requested before the first room list arrived.
     focus_pending: std::cell::Cell<bool>,
+    pending_open: RefCell<Option<String>>,
 }
 
 // Marks a row with its room token, so focus can follow the room across updates.
@@ -185,6 +186,7 @@ impl RoomList {
             current: RefCell::new(Vec::new()),
             active: RefCell::new(None),
             focus_pending: std::cell::Cell::new(false),
+            pending_open: RefCell::new(None),
         });
         let weak = Rc::downgrade(&rooms);
         rooms.list.connect_activate(move |_, position| {
@@ -239,6 +241,10 @@ impl RoomList {
         if self.focus_pending.get() && self.store.n_items() > 0 {
             self.focus();
         }
+        let pending = self.pending_open.borrow().clone();
+        if let Some(token) = pending {
+            self.open(&token);
+        }
     }
 
     fn focused_token(&self) -> Option<String> {
@@ -271,7 +277,24 @@ impl RoomList {
 
     pub fn clear(&self) {
         *self.active.borrow_mut() = None;
+        self.pending_open.borrow_mut().take();
         self.update(Vec::new());
+    }
+
+    // Opens a conversation by token, e.g. from a desktop notification. A room the
+    // list does not know yet (new invitation) opens once a room sync brings it.
+    pub fn open(&self, token: &str) {
+        let position = self.current.borrow().iter().position(|r| r.token == token);
+        match position {
+            Some(position) => {
+                self.pending_open.borrow_mut().take();
+                self.list
+                    .scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
+                self.list
+                    .emit_by_name::<()>("activate", &[&(position as u32)]);
+            }
+            None => *self.pending_open.borrow_mut() = Some(token.to_owned()),
+        }
     }
 
     // Alt+Up/Down: opens the previous or next conversation.
