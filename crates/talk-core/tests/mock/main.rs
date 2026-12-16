@@ -3,3 +3,4 @@ mod auth;
 mod common;
 mod notifications;
 mod outbox;
+mod push;

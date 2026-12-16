@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,8 @@ pub(crate) struct Ctx {
     pub(crate) intervals: SyncIntervals,
     pub(crate) refresh_rooms: Notify,
     pub(crate) outbox_wake: Notify,
+    pub(crate) notifications_wake: Notify,
+    push_connected: AtomicBool,
     pub(crate) generation: u64,
     sink: Sink,
     internal: mpsc::UnboundedSender<Internal>,
@@ -59,6 +62,8 @@ impl Ctx {
             intervals,
             refresh_rooms: Notify::new(),
             outbox_wake: Notify::new(),
+            notifications_wake: Notify::new(),
+            push_connected: AtomicBool::new(false),
             generation,
             sink,
             internal,
@@ -67,6 +72,18 @@ impl Ctx {
             connection: Mutex::new(None),
             last_error: Mutex::new(None),
             login_checked: Mutex::new(None),
+        }
+    }
+
+    pub(crate) fn set_push_connected(&self, connected: bool) {
+        self.push_connected.store(connected, Ordering::Relaxed);
+    }
+
+    pub(crate) fn notification_interval(&self) -> Duration {
+        if self.push_connected.load(Ordering::Relaxed) {
+            self.intervals.notifications_with_push
+        } else {
+            self.intervals.notifications
         }
     }
 

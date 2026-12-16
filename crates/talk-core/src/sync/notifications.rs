@@ -28,7 +28,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
         let wait = match ctx.client.notifications(etag.as_deref()).await {
             Ok(Fetch::NotModified) => {
                 backoff.reset();
-                ctx.intervals.notifications
+                ctx.notification_interval()
             }
             // Without the notifications app (204, or 404 when it is not installed)
             // the chat works as usual; only the hourly check remains.
@@ -47,7 +47,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
                 etag = new_etag;
                 let dnd = user_status.as_deref() == Some("dnd");
                 apply(&ctx, &notifications, dnd, &mut seen, &mut current).await;
-                ctx.intervals.notifications
+                ctx.notification_interval()
             }
             // Rooms and chat report the connection state; a failing notifications
             // endpoint must not mark a working chat as offline. A 401 starts the login
@@ -62,7 +62,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
                 backoff.next()
             }
         };
-        tokio::time::sleep(wait).await;
+        // notify_push wakes the poll early when a notification changed.
+        tokio::select! {
+            () = tokio::time::sleep(wait) => {}
+            () = ctx.notifications_wake.notified() => {}
+        }
     }
 }
 

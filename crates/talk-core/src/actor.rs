@@ -11,7 +11,7 @@ use crate::cache;
 use crate::config::CoreConfig;
 use crate::context::{Ctx, Internal, Sink};
 use crate::messages::{AccountInfo, Command, Event};
-use crate::sync::{chat, notifications, outbox, rooms};
+use crate::sync::{chat, notifications, outbox, push, rooms};
 
 // Handle to the background core. Runs its own thread with a tokio runtime; the UI
 // sends Commands and receives Events through the sink, which is called on a core
@@ -203,6 +203,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             tokio::spawn(rooms::run(ctx.clone())),
             tokio::spawn(outbox::run(ctx.clone())),
             tokio::spawn(notifications::run(ctx.clone())),
+            tokio::spawn(push::run(ctx.clone())),
         ];
         self.session = Some(Session {
             ctx,

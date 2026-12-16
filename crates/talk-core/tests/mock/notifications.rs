@@ -11,20 +11,20 @@ use crate::common::{Client, TOKEN, ocs, server, start, wait_for};
 
 // Notifications endpoint whose answer the test changes while the core polls it.
 #[derive(Clone, Default)]
-struct Feed {
+pub struct Feed {
     ids: Arc<Mutex<Vec<i64>>>,
     dnd: Arc<Mutex<bool>>,
     polls: Arc<AtomicUsize>,
 }
 
 impl Feed {
-    fn set(&self, ids: &[i64], dnd: bool) {
+    pub fn set(&self, ids: &[i64], dnd: bool) {
         *self.ids.lock().unwrap() = ids.to_vec();
         *self.dnd.lock().unwrap() = dnd;
     }
 
     // Waits until the core has seen the current state at least once.
-    fn wait_for_poll(&self) {
+    pub fn wait_for_poll(&self) {
         let start = self.polls.load(Ordering::SeqCst);
         let deadline = Instant::now() + Duration::from_secs(5);
         while self.polls.load(Ordering::SeqCst) < start + 2 {

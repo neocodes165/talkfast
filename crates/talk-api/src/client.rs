@@ -268,6 +268,11 @@ impl TalkClient {
         &self.credentials.login_name
     }
 
+    // For the notify_push login, which takes the same app password.
+    pub fn credentials(&self) -> &Credentials {
+        &self.credentials
+    }
+
     pub(crate) fn ocs(&self, method: Method, path: &str) -> Result<RequestBuilder> {
         Ok(self
             .http

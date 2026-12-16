@@ -10,6 +10,9 @@ talk-auth = { path = "../talk-auth" }
 talk-store = { path = "../talk-store" }
 tokio = { workspace = true, features = ["sync", "macros"] }
 tracing.workspace = true
+thiserror.workspace = true
+tokio-tungstenite.workspace = true
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 url.workspace = true
 
 [dev-dependencies]

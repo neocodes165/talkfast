@@ -61,6 +61,8 @@ fn start(dir: &std::path::Path, store: Arc<MemoryStore>) -> Client {
             backoff_max: Duration::from_secs(2),
             notifications: Duration::from_millis(500),
             notifications_unavailable: Duration::from_secs(5),
+            notifications_with_push: Duration::from_millis(500),
+            push_recheck: Duration::from_secs(3600),
         },
     };
     let core = Core::start(config, async move { Ok(store) }, move |event| {

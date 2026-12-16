@@ -102,6 +102,8 @@ pub fn start(server: &MockServer, dir: &std::path::Path) -> Client {
             backoff_max: Duration::from_millis(200),
             notifications: Duration::from_millis(100),
             notifications_unavailable: Duration::from_millis(100),
+            notifications_with_push: Duration::from_secs(30),
+            push_recheck: Duration::from_secs(3600),
         },
     };
     let store = Arc::new(MemoryStore::default());
