@@ -7,7 +7,9 @@ mod metrics;
 mod new_chat;
 mod notify;
 mod rooms;
+mod settings;
 mod text;
+mod tray;
 mod window;
 
 use std::cell::RefCell;
@@ -18,11 +20,14 @@ use gtk::glib;
 use talk_core::{Core, CoreConfig};
 
 use crate::i18n::gettext;
+use crate::tray::{Tray, TrayAction};
 use crate::window::Window;
 
 // Changing it moves the D-Bus name, desktop file and notifications; stored logins and
 // the cache are keyed by "talkfast" and are not affected.
-const APP_ID: &str = "com.nbarby.TalkFast";
+pub const APP_ID: &str = "com.nbarby.TalkFast";
+// Autostart starts the app with this flag: no window until the user asks for it.
+const BACKGROUND_FLAG: &str = "--background";
 
 fn main() -> glib::ExitCode {
     metrics::init();
@@ -33,6 +38,8 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.previous-room", &["<Alt>Up"]);
     app.set_accels_for_action("win.next-room", &["<Alt>Down"]);
     app.set_accels_for_action("win.new-chat", &["<Control>n"]);
+    app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("win.preferences", &["<Control>comma"]);
 
     let quit = gtk::gio::SimpleAction::new("quit", None);
     let app_for_quit = app.downgrade();
@@ -43,7 +50,12 @@ fn main() -> glib::ExitCode {
     });
     app.add_action(&quit);
 
+    // GApplication would refuse the unknown option, so it is taken out here.
+    let mut args: Vec<String> = std::env::args().collect();
+    let background = args.iter().any(|a| a == BACKGROUND_FLAG);
+    args.retain(|a| a != BACKGROUND_FLAG);
     let state: Rc<State> = Rc::default();
+    state.start_hidden.set(background);
     // Target of desktop notifications. Registered before run(): a click can start the
     // app through D-Bus without an "activate" signal.
     let open_room = gtk::gio::SimpleAction::new("open-room", Some(glib::VariantTy::STRING));
@@ -65,11 +77,12 @@ fn main() -> glib::ExitCode {
     let state_for_shutdown = state.clone();
     app.connect_shutdown(move |_| {
         state_for_shutdown.core.borrow_mut().take();
+        state_for_shutdown.tray.borrow_mut().take();
     });
     app.connect_activate(move |app| {
         activate(app, &state);
     });
-    app.run()
+    app.run_with_args(&args)
 }
 
 // Logs go to stderr; started from the menu or through D-Bus, systemd puts them into the
@@ -95,6 +108,8 @@ fn init_logging() {
 struct State {
     core: RefCell<Option<Core>>,
     window: RefCell<Option<Rc<Window>>>,
+    tray: RefCell<Option<Rc<Tray>>>,
+    start_hidden: std::cell::Cell<bool>,
 }
 
 fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
@@ -115,7 +130,10 @@ fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
         }),
     );
     *state.window.borrow_mut() = Some(window.clone());
-    window.window.present();
+    if !state.start_hidden.take() {
+        window.window.present();
+    }
+    start_tray(app, &window, state);
     if metrics::mode().is_some() {
         metrics::after_next_frame(&window.window, || metrics::frame("first_frame"));
     }
@@ -145,4 +163,33 @@ fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
         }
     });
     window
+}
+
+fn start_tray(app: &adw::Application, window: &Rc<Window>, state: &Rc<State>) {
+    let (sender, actions) = async_channel::unbounded();
+    let tray = Rc::new(Tray::start(sender, app.dbus_connection()));
+    let for_window = Rc::downgrade(&tray);
+    window.on_unread(move |unread| {
+        if let Some(tray) = for_window.upgrade() {
+            tray.set_unread(unread);
+        }
+    });
+    *state.tray.borrow_mut() = Some(tray);
+    let app = app.downgrade();
+    let window = Rc::downgrade(window);
+    glib::spawn_future_local(async move {
+        while let Ok(action) = actions.recv().await {
+            let (Some(app), Some(window)) = (app.upgrade(), window.upgrade()) else {
+                return;
+            };
+            match action {
+                TrayAction::Available(available) => window.set_tray_available(available),
+                TrayAction::Toggle if window.window.is_visible() && window.window.is_active() => {
+                    window.window.set_visible(false);
+                }
+                TrayAction::Toggle | TrayAction::Show => window.window.present(),
+                TrayAction::Quit => app.quit(),
+            }
+        }
+    });
 }

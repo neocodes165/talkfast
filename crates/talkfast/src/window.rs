@@ -12,8 +12,12 @@ use crate::metrics::{self, Mode};
 use crate::new_chat::NewChatDialog;
 use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
+use crate::settings;
+use crate::tray::Unread;
 
 pub type Dispatch = Rc<dyn Fn(Command)>;
+
+type UnreadListener = Box<dyn Fn(Unread)>;
 
 pub struct Window {
     pub window: adw::ApplicationWindow,
@@ -33,12 +37,16 @@ pub struct Window {
     mark_unread: gio::SimpleAction,
     // Measurement mode: the startup frame was already reported.
     measured: std::cell::Cell<bool>,
+    unread_listener: RefCell<Option<UnreadListener>>,
+    // A tray host shows the icon; until it reports, closing quits.
+    tray_available: Cell<bool>,
 }
 
 impl Window {
     pub fn new(app: &adw::Application, dispatch: Dispatch) -> Rc<Self> {
         let menu = gio::Menu::new();
         menu.append(Some(&gettext("New Chat")), Some("win.new-chat"));
+        menu.append(Some(&gettext("Preferences")), Some("win.preferences"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
 
@@ -128,6 +136,8 @@ impl Window {
             features: Cell::new(ServerFeatures::default()),
             mark_unread: gio::SimpleAction::new("mark-unread", None),
             measured: std::cell::Cell::new(false),
+            unread_listener: RefCell::new(None),
+            tray_available: Cell::new(false),
         });
         this.install_actions();
         this
@@ -178,6 +188,41 @@ impl Window {
             }
         });
         self.window.add_action(&self.mark_unread);
+
+        let preferences = gio::SimpleAction::new("preferences", None);
+        let weak = Rc::downgrade(self);
+        preferences.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade() {
+                let toasts = Rc::downgrade(&window);
+                settings::show_preferences(&window.window, move |message| {
+                    if let Some(window) = toasts.upgrade() {
+                        window.toast(message);
+                    }
+                });
+            }
+        });
+        self.window.add_action(&preferences);
+
+        // With a tray, closing hides the window: the app keeps running and shows
+        // notifications; the first time, a dialog explains this. Without one, it quits.
+        let weak = Rc::downgrade(self);
+        self.window.connect_close_request(move |window| {
+            let Some(this) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            if !this.tray_available.get() {
+                if let Some(app) = window.application() {
+                    app.quit();
+                }
+                return glib::Propagation::Stop;
+            }
+            if settings::close_hint_shown() {
+                window.set_visible(false);
+            } else {
+                this.explain_background();
+            }
+            glib::Propagation::Stop
+        });
 
         // Read markers wait until the window is focused again.
         let weak = Rc::downgrade(self);
@@ -334,6 +379,53 @@ impl Window {
             .flatten()
     }
 
+    pub fn set_tray_available(&self, available: bool) {
+        self.tray_available.set(available);
+        // A hidden window has no way back without the tray.
+        if !available {
+            self.reveal();
+        }
+    }
+
+    // Shows the window if it is hidden (background start or closed to the tray), for
+    // states the user has to act on.
+    fn reveal(&self) {
+        if !self.window.is_visible() {
+            self.window.present();
+        }
+    }
+
+    pub fn on_unread(&self, listener: impl Fn(Unread) + 'static) {
+        *self.unread_listener.borrow_mut() = Some(Box::new(listener));
+    }
+
+    fn report_unread(&self, unread: Unread) {
+        if let Some(listener) = self.unread_listener.borrow().as_ref() {
+            listener(unread);
+        }
+    }
+
+    fn explain_background(&self) {
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("TalkFast keeps running")),
+            Some(&gettext(
+                "Closing the window keeps TalkFast running in the tray, so you still get \
+                 notifications. Quit it with Ctrl+Q or from the tray menu.",
+            )),
+        );
+        dialog.add_response("ok", &gettext("Understood"));
+        dialog.set_default_response(Some("ok"));
+        dialog.set_close_response("ok");
+        let window = self.window.downgrade();
+        dialog.connect_response(None, move |_, _| {
+            settings::set_close_hint_shown();
+            if let Some(window) = window.upgrade() {
+                window.set_visible(false);
+            }
+        });
+        dialog.present(Some(&self.window));
+    }
+
     fn show_login(&self, reason: Option<&str>) {
         // Notifications of the ended session can no longer be followed.
         self.withdraw_notifications();
@@ -341,9 +433,11 @@ impl Window {
         self.chat.close();
         // Previews of the old session must not be shown to the next account.
         self.chat.forget_previews();
+        self.report_unread(Unread::default());
         self.rooms.clear();
         self.banner.set_revealed(false);
         self.stack.set_visible_child_name("login");
+        self.reveal();
         self.login.reset(reason);
     }
 
@@ -360,6 +454,7 @@ impl Window {
                     ),
                 )));
                 self.stack.set_visible_child_name("keyring");
+                self.reveal();
             }
             Event::LoginRequired { reason } => self.show_login(reason.as_deref()),
             Event::LoginPageReady { url } => self.login.page_ready(url.as_str()),
@@ -381,6 +476,13 @@ impl Window {
             }
             Event::CacheReset { reason } => self.toast(&reason),
             Event::Rooms(rooms) => {
+                self.report_unread(Unread {
+                    messages: rooms
+                        .iter()
+                        .map(|r| u32::try_from(r.unread).unwrap_or(0))
+                        .fold(0, u32::saturating_add),
+                    mentioned: rooms.iter().any(|r| r.mentioned),
+                });
                 if let Some(token) = self.chat.token()
                     && let Some(room) = rooms.iter().find(|r| r.token == token)
                 {

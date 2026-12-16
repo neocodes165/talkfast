@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 13:33+0100\n"
+"POT-Creation-Date: 2026-12-16 14:23+0100\n"
 "PO-Revision-Date: 2026-12-15 15:00+0100\n"
 "Language-Team: German\n"
 "Language: de\n"
@@ -166,7 +166,7 @@ msgstr "Nachricht löschen?"
 msgid "The message is deleted for everyone in the conversation."
 msgstr "Die Nachricht wird für alle in der Unterhaltung gelöscht."
 
-#: src/chat.rs:886 src/login.rs:110 src/text.rs:273 src/window.rs:231
+#: src/chat.rs:886 src/login.rs:110 src/text.rs:273 src/window.rs:276
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -291,7 +291,7 @@ msgstr "Bitte gib die Serveradresse ein."
 msgid "Please enter server address, login name and app password."
 msgstr "Bitte gib Serveradresse, Anmeldename und App-Passwort ein."
 
-#: src/main.rs:125
+#: src/main.rs:143
 msgid "The data folder could not be determined (HOME is not set)."
 msgstr "Der Datenordner konnte nicht bestimmt werden (HOME ist nicht gesetzt)."
 
@@ -359,7 +359,7 @@ msgstr "_Erstellen"
 msgid "Creating conversation"
 msgstr "Unterhaltung wird erstellt"
 
-#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:41
+#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:48
 msgid "New Chat"
 msgstr "Neuer Chat"
 
@@ -412,7 +412,7 @@ msgid_plural "{count} new notifications"
 msgstr[0] "{count} neue Benachrichtigung"
 msgstr[1] "{count} neue Benachrichtigungen"
 
-#: src/rooms.rs:51
+#: src/rooms.rs:51 src/tray.rs:131
 #, rust-format
 msgid "{count} unread message"
 msgid_plural "{count} unread messages"
@@ -456,6 +456,28 @@ msgstr "Notiz an mich"
 msgid "{kind} · read only"
 msgstr "{kind} · nur lesen"
 
+#: src/settings.rs:98
+msgid "Start at login"
+msgstr "Beim Anmelden starten"
+
+#: src/settings.rs:100
+msgid "TalkFast starts in the background and shows its tray icon"
+msgstr ""
+"TalkFast startet im Hintergrund und zeigt sein Symbol im Systemabschnitt der "
+"Kontrollleiste"
+
+#: src/settings.rs:107
+msgid "Starting at login could not be changed."
+msgstr "Der Start beim Anmelden konnte nicht geändert werden."
+
+#: src/settings.rs:112
+msgid "General"
+msgstr "Allgemein"
+
+#: src/settings.rs:118 src/window.rs:49
+msgid "Preferences"
+msgstr "Einstellungen"
+
 #: src/text.rs:266
 msgid "Open link?"
 msgstr "Link öffnen?"
@@ -473,15 +495,30 @@ msgstr ""
 msgid "Open"
 msgstr "Öffnen"
 
-#: src/window.rs:42 src/window.rs:232
-msgid "Log out"
-msgstr "Abmelden"
+#: src/tray.rs:100
+msgid "Show TalkFast"
+msgstr "TalkFast anzeigen"
 
-#: src/window.rs:43
+#: src/tray.rs:107 src/window.rs:51
 msgid "Quit"
 msgstr "Beenden"
 
-#: src/window.rs:75
+#: src/tray.rs:119
+msgid "No unread messages"
+msgstr "Keine ungelesenen Nachrichten"
+
+#: src/tray.rs:124
+#, rust-format
+msgid "{count} unread message, you were mentioned"
+msgid_plural "{count} unread messages, you were mentioned"
+msgstr[0] "{count} ungelesene Nachricht, du wurdest erwähnt"
+msgstr[1] "{count} ungelesene Nachrichten, du wurdest erwähnt"
+
+#: src/window.rs:50 src/window.rs:277
+msgid "Log out"
+msgstr "Abmelden"
+
+#: src/window.rs:83
 msgid ""
 "No connection to the server. Saved messages are shown; new messages are sent "
 "once the connection is back."
@@ -489,15 +526,15 @@ msgstr ""
 "Keine Verbindung zum Server. Gespeicherte Nachrichten werden angezeigt; neue "
 "Nachrichten werden gesendet, sobald die Verbindung wieder besteht."
 
-#: src/window.rs:84
+#: src/window.rs:92
 msgid "No keyring available"
 msgstr "Kein Schlüsselbund verfügbar"
 
-#: src/window.rs:226
+#: src/window.rs:271
 msgid "Log out?"
 msgstr "Abmelden?"
 
-#: src/window.rs:228
+#: src/window.rs:273
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
@@ -505,7 +542,24 @@ msgstr ""
 "Das App-Passwort wird widerrufen und die auf diesem Computer gespeicherten "
 "Nachrichten werden gelöscht."
 
-#: src/window.rs:358
+#: src/window.rs:410
+msgid "TalkFast keeps running"
+msgstr "TalkFast läuft weiter"
+
+#: src/window.rs:412
+msgid ""
+"Closing the window keeps TalkFast running in the tray, so you still get "
+"notifications. Quit it with Ctrl+Q or from the tray menu."
+msgstr ""
+"Wenn du das Fenster schließt, läuft TalkFast im Systemabschnitt der "
+"Kontrollleiste weiter, und du bekommst weiter Benachrichtigungen. Beenden "
+"kannst du es mit Strg+Q oder über das Menü des Symbols."
+
+#: src/window.rs:416
+msgid "Understood"
+msgstr "Verstanden"
+
+#: src/window.rs:452
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -520,7 +574,7 @@ msgstr ""
 "\n"
 "Details: {details}"
 
-#: src/window.rs:464
+#: src/window.rs:566
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr "Konnte nicht zur Gruppe hinzugefügt werden: {names}"
