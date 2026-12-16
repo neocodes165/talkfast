@@ -282,6 +282,10 @@ impl RoomList {
         }
     }
 
+    pub fn rooms(&self) -> Vec<RoomSummary> {
+        self.current.borrow().clone()
+    }
+
     pub fn clear(&self) {
         *self.active.borrow_mut() = None;
         self.pending_open.borrow_mut().take();

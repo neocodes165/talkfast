@@ -8,6 +8,7 @@ src/new_chat.rs
 src/notify.rs
 src/rooms.rs
 src/settings.rs
+src/switcher.rs
 src/text.rs
 src/tray.rs
 src/window.rs

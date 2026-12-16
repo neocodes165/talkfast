@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 14:23+0100\n"
+"POT-Creation-Date: 2026-12-16 14:50+0100\n"
 "PO-Revision-Date: 2026-12-15 15:00+0100\n"
 "Language-Team: German\n"
 "Language: de\n"
@@ -166,7 +166,7 @@ msgstr "Nachricht löschen?"
 msgid "The message is deleted for everyone in the conversation."
 msgstr "Die Nachricht wird für alle in der Unterhaltung gelöscht."
 
-#: src/chat.rs:886 src/login.rs:110 src/text.rs:273 src/window.rs:276
+#: src/chat.rs:886 src/login.rs:110 src/text.rs:273 src/window.rs:318
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -291,7 +291,7 @@ msgstr "Bitte gib die Serveradresse ein."
 msgid "Please enter server address, login name and app password."
 msgstr "Bitte gib Serveradresse, Anmeldename und App-Passwort ein."
 
-#: src/main.rs:143
+#: src/main.rs:145
 msgid "The data folder could not be determined (HOME is not set)."
 msgstr "Der Datenordner konnte nicht bestimmt werden (HOME ist nicht gesetzt)."
 
@@ -359,7 +359,7 @@ msgstr "_Erstellen"
 msgid "Creating conversation"
 msgstr "Unterhaltung wird erstellt"
 
-#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:48
+#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:50
 msgid "New Chat"
 msgstr "Neuer Chat"
 
@@ -423,7 +423,7 @@ msgstr[1] "{count} ungelesene Nachrichten"
 msgid "you were mentioned"
 msgstr "du wurdest erwähnt"
 
-#: src/rooms.rs:156 src/rooms.rs:163 src/rooms.rs:183
+#: src/rooms.rs:156 src/rooms.rs:163 src/rooms.rs:183 src/switcher.rs:38
 msgid "Conversations"
 msgstr "Unterhaltungen"
 
@@ -435,23 +435,23 @@ msgstr "Hauptmenü"
 msgid "New Chat (Ctrl+N)"
 msgstr "Neuer Chat (Strg+N)"
 
-#: src/rooms.rs:356
+#: src/rooms.rs:360
 msgid "Direct conversation"
 msgstr "Direkte Unterhaltung"
 
-#: src/rooms.rs:357
+#: src/rooms.rs:361
 msgid "Group conversation"
 msgstr "Gruppenunterhaltung"
 
-#: src/rooms.rs:358
+#: src/rooms.rs:362
 msgid "Public conversation"
 msgstr "Öffentliche Unterhaltung"
 
-#: src/rooms.rs:359
+#: src/rooms.rs:363
 msgid "Note to self"
 msgstr "Notiz an mich"
 
-#: src/rooms.rs:367
+#: src/rooms.rs:371
 #, rust-format
 msgid "{kind} · read only"
 msgstr "{kind} · nur lesen"
@@ -474,9 +474,37 @@ msgstr "Der Start beim Anmelden konnte nicht geändert werden."
 msgid "General"
 msgstr "Allgemein"
 
-#: src/settings.rs:118 src/window.rs:49
+#: src/settings.rs:118 src/window.rs:52
 msgid "Preferences"
 msgstr "Einstellungen"
+
+#: src/switcher.rs:29
+msgid "Conversation name"
+msgstr "Name der Unterhaltung"
+
+#: src/switcher.rs:32
+msgid "Go to conversation"
+msgstr "Zur Unterhaltung wechseln"
+
+#: src/switcher.rs:46
+msgid "Enter opens the first conversation, Down moves into the list."
+msgstr ""
+"Enter öffnet die erste Unterhaltung, Pfeil nach unten wechselt in die Liste."
+
+#: src/switcher.rs:78 src/window.rs:51
+msgid "Go to Conversation"
+msgstr "Zur Unterhaltung wechseln"
+
+#: src/switcher.rs:234
+msgid "No conversation matches."
+msgstr "Keine Unterhaltung passt."
+
+#: src/switcher.rs:237
+#, rust-format
+msgid "{count} conversation"
+msgid_plural "{count} conversations"
+msgstr[0] "{count} Unterhaltung"
+msgstr[1] "{count} Unterhaltungen"
 
 #: src/text.rs:266
 msgid "Open link?"
@@ -499,7 +527,7 @@ msgstr "Öffnen"
 msgid "Show TalkFast"
 msgstr "TalkFast anzeigen"
 
-#: src/tray.rs:107 src/window.rs:51
+#: src/tray.rs:107 src/window.rs:54
 msgid "Quit"
 msgstr "Beenden"
 
@@ -514,11 +542,11 @@ msgid_plural "{count} unread messages, you were mentioned"
 msgstr[0] "{count} ungelesene Nachricht, du wurdest erwähnt"
 msgstr[1] "{count} ungelesene Nachrichten, du wurdest erwähnt"
 
-#: src/window.rs:50 src/window.rs:277
+#: src/window.rs:53 src/window.rs:319
 msgid "Log out"
 msgstr "Abmelden"
 
-#: src/window.rs:83
+#: src/window.rs:86
 msgid ""
 "No connection to the server. Saved messages are shown; new messages are sent "
 "once the connection is back."
@@ -526,15 +554,15 @@ msgstr ""
 "Keine Verbindung zum Server. Gespeicherte Nachrichten werden angezeigt; neue "
 "Nachrichten werden gesendet, sobald die Verbindung wieder besteht."
 
-#: src/window.rs:92
+#: src/window.rs:95
 msgid "No keyring available"
 msgstr "Kein Schlüsselbund verfügbar"
 
-#: src/window.rs:271
+#: src/window.rs:313
 msgid "Log out?"
 msgstr "Abmelden?"
 
-#: src/window.rs:273
+#: src/window.rs:315
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
@@ -542,11 +570,11 @@ msgstr ""
 "Das App-Passwort wird widerrufen und die auf diesem Computer gespeicherten "
 "Nachrichten werden gelöscht."
 
-#: src/window.rs:410
+#: src/window.rs:452
 msgid "TalkFast keeps running"
 msgstr "TalkFast läuft weiter"
 
-#: src/window.rs:412
+#: src/window.rs:454
 msgid ""
 "Closing the window keeps TalkFast running in the tray, so you still get "
 "notifications. Quit it with Ctrl+Q or from the tray menu."
@@ -555,11 +583,11 @@ msgstr ""
 "Kontrollleiste weiter, und du bekommst weiter Benachrichtigungen. Beenden "
 "kannst du es mit Strg+Q oder über das Menü des Symbols."
 
-#: src/window.rs:416
+#: src/window.rs:458
 msgid "Understood"
 msgstr "Verstanden"
 
-#: src/window.rs:452
+#: src/window.rs:495
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -574,7 +602,7 @@ msgstr ""
 "\n"
 "Details: {details}"
 
-#: src/window.rs:566
+#: src/window.rs:613
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr "Konnte nicht zur Gruppe hinzugefügt werden: {names}"

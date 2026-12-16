@@ -13,6 +13,7 @@ use crate::new_chat::NewChatDialog;
 use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
 use crate::settings;
+use crate::switcher::Switcher;
 use crate::tray::Unread;
 
 pub type Dispatch = Rc<dyn Fn(Command)>;
@@ -32,6 +33,7 @@ pub struct Window {
     notifier: Rc<Notifier>,
     dispatch: Dispatch,
     new_chat: RefCell<Option<Rc<NewChatDialog>>>,
+    switcher: RefCell<Option<Rc<Switcher>>>,
     // From the ServerFeatures event; defaults until the server answers.
     features: Cell<ServerFeatures>,
     mark_unread: gio::SimpleAction,
@@ -46,6 +48,7 @@ impl Window {
     pub fn new(app: &adw::Application, dispatch: Dispatch) -> Rc<Self> {
         let menu = gio::Menu::new();
         menu.append(Some(&gettext("New Chat")), Some("win.new-chat"));
+        menu.append(Some(&gettext("Go to Conversation")), Some("win.go-to"));
         menu.append(Some(&gettext("Preferences")), Some("win.preferences"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
@@ -133,6 +136,7 @@ impl Window {
             notifier,
             dispatch,
             new_chat: RefCell::new(None),
+            switcher: RefCell::new(None),
             features: Cell::new(ServerFeatures::default()),
             mark_unread: gio::SimpleAction::new("mark-unread", None),
             measured: std::cell::Cell::new(false),
@@ -172,6 +176,14 @@ impl Window {
             }
         });
         self.window.add_action(&new_chat);
+        let go_to = gio::SimpleAction::new("go-to", None);
+        let weak = Rc::downgrade(self);
+        go_to.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade() {
+                window.open_switcher();
+            }
+        });
+        self.window.add_action(&go_to);
 
         // The chat closes: while it is visible, the read marker would be set again.
         let weak = Rc::downgrade(self);
@@ -233,11 +245,41 @@ impl Window {
         });
     }
 
+    // Dialogs open one at a time; this also covers alerts such as the logout question.
+    fn can_open_dialog(&self) -> bool {
+        self.stack.visible_child_name().as_deref() == Some("main")
+            && self.window.visible_dialog().is_none()
+    }
+
+    fn open_switcher(self: &Rc<Self>) {
+        if !self.can_open_dialog() || self.switcher.borrow().is_some() {
+            return;
+        }
+        let switcher = Switcher::new(self.rooms.rooms());
+        let weak = Rc::downgrade(self);
+        switcher.dialog.connect_closed(move |_| {
+            let Some(window) = weak.upgrade() else { return };
+            let closed = window.switcher.borrow_mut().take();
+            // Opened after closing: the dialog returns focus first, then the chat takes it.
+            if let Some(token) = closed.and_then(|switcher| switcher.take_chosen())
+                && window.rooms.rooms().iter().any(|r| r.token == token)
+            {
+                window.rooms.open(&token);
+            }
+        });
+        switcher.dialog.present(Some(&self.window));
+        *self.switcher.borrow_mut() = Some(switcher);
+    }
+
+    fn close_switcher(&self) {
+        let switcher = self.switcher.borrow_mut().take();
+        if let Some(switcher) = switcher {
+            switcher.dialog.force_close();
+        }
+    }
+
     fn open_new_chat(self: &Rc<Self>) {
-        // One dialog at a time: events go to the dialog that is open.
-        if self.stack.visible_child_name().as_deref() != Some("main")
-            || self.new_chat.borrow().is_some()
-        {
+        if !self.can_open_dialog() || self.new_chat.borrow().is_some() {
             return;
         }
         let dialog =
@@ -430,6 +472,7 @@ impl Window {
         // Notifications of the ended session can no longer be followed.
         self.withdraw_notifications();
         self.close_new_chat();
+        self.close_switcher();
         self.chat.close();
         // Previews of the old session must not be shown to the next account.
         self.chat.forget_previews();
@@ -487,6 +530,10 @@ impl Window {
                     && let Some(room) = rooms.iter().find(|r| r.token == token)
                 {
                     self.chat.set_title(&room.name, &unread_subtitle(room));
+                }
+                let switcher = self.switcher.borrow().clone();
+                if let Some(switcher) = switcher {
+                    switcher.set_rooms(rooms.clone());
                 }
                 self.rooms.update(rooms);
             }
