@@ -84,6 +84,12 @@ pub enum Command {
         token: String,
         query: String,
     },
+    // Searches all conversations on the server. Answered with MessagesFound; `cursor`
+    // from an earlier answer gets the next page.
+    SearchMessages {
+        query: String,
+        cursor: Option<String>,
+    },
     // Answered with PreviewLoaded or PreviewFailed (logged).
     LoadPreview {
         file_id: String,
@@ -128,6 +134,23 @@ pub enum NewChat {
         name: String,
         members: Vec<PersonView>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SearchResults {
+    pub hits: Vec<SearchHitView>,
+    pub next_cursor: Option<String>,
+}
+
+// Hit of the message search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHitView {
+    pub token: String,
+    pub message_id: i64,
+    // "Name" or "Name in Conversation", as the server words it.
+    pub title: String,
+    pub text: String,
+    pub timestamp: i64,
 }
 
 // Entry of the mention autocomplete.
@@ -243,6 +266,13 @@ pub enum Event {
         token: String,
         query: String,
         suggestions: Vec<MentionView>,
+    },
+    // `query` and `cursor` as sent, so answers to older searches can be dropped. The
+    // error is a message for the user.
+    MessagesFound {
+        query: String,
+        cursor: Option<String>,
+        result: Result<SearchResults, String>,
     },
     // `query` as sent, so answers to older searches can be dropped.
     PeopleFound {

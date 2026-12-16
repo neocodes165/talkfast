@@ -186,7 +186,24 @@ pub struct ChatView {
     stick_to_bottom: Cell<bool>,
     last_scroll: Cell<f64>,
     previews: Previews,
+    // Message to scroll to once it is loaded (search hit), and older pages asked for it.
+    jump_target: Cell<Option<i64>>,
+    jump_pages: Cell<u32>,
+    // Counts jumps, so the give-up timer of an older jump does nothing.
+    jump_serial: Cell<u32>,
+    // After a jump, new messages do not scroll to the end until the user reaches the
+    // bottom again.
+    jump_hold: Cell<bool>,
+    jump_scrolled: Rc<Cell<bool>>,
+    notice: RefCell<Option<Notice>>,
 }
+
+type Notice = Box<dyn Fn(&str)>;
+
+// Older pages loaded to reach a search hit before giving up.
+const MAX_JUMP_PAGES: u32 = 20;
+// A hit newer than the cache arrives with the first sync; after this it counts as gone.
+const JUMP_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 impl ChatView {
     pub fn new(dispatch: Dispatch) -> Rc<Self> {
@@ -303,6 +320,12 @@ impl ChatView {
             stick_to_bottom: Cell::new(true),
             last_scroll: Cell::new(0.0),
             previews: Previews::default(),
+            jump_target: Cell::new(None),
+            jump_pages: Cell::new(0),
+            jump_serial: Cell::new(0),
+            jump_hold: Cell::new(false),
+            jump_scrolled: Rc::default(),
+            notice: RefCell::new(None),
         });
         chat.list
             .set_factory(Some(&row_factory(Rc::downgrade(&chat))));
@@ -496,6 +519,8 @@ impl ChatView {
         self.set_reply(None);
         self.complete.set(false);
         self.loading_older.set(false);
+        self.jump_target.set(None);
+        self.jump_hold.set(false);
         self.last_marked.set(0);
         self.unannounced.set(0);
         self.last_fresh.borrow_mut().take();
@@ -581,13 +606,105 @@ impl ChatView {
         self.loading_older.set(false);
         self.scroll_to_end();
         self.mark_read_if_visible();
+        self.try_jump();
+    }
+
+    pub fn on_notice(&self, notice: impl Fn(&str) + 'static) {
+        *self.notice.borrow_mut() = Some(Box::new(notice));
+    }
+
+    fn notify(&self, text: &str) {
+        if let Some(notice) = self.notice.borrow().as_ref() {
+            notice(text);
+        }
+    }
+
+    // Scrolls to a message of the open conversation, loading older pages until it is
+    // there. Gaps are not possible: pages are loaded in order.
+    pub fn jump_to(self: &Rc<Self>, message_id: i64) {
+        let serial = self.jump_serial.get().wrapping_add(1);
+        self.jump_serial.set(serial);
+        self.jump_target.set(Some(message_id));
+        self.jump_pages.set(0);
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(JUMP_WAIT, move || {
+            if let Some(chat) = weak.upgrade()
+                && chat.jump_serial.get() == serial
+                && chat.jump_target.get().is_some()
+            {
+                chat.jump_target.set(None);
+                chat.notify(&gettext("The message is no longer in this conversation."));
+            }
+        });
+        self.try_jump();
+    }
+
+    fn try_jump(&self) {
+        let Some(target) = self.jump_target.get() else {
+            return;
+        };
+        let bounds = self.store.item(0).zip(
+            self.store
+                .n_items()
+                .checked_sub(1)
+                .and_then(|last| self.store.item(last)),
+        );
+        // Not loaded yet, or the hit is newer than the cache: the sync brings it and
+        // append() tries again; the give-up timer covers the rest.
+        let Some((first, last)) = bounds.map(|(f, l)| (item(&f).view.id, item(&l).view.id)) else {
+            return;
+        };
+        if target > last {
+            return;
+        }
+        if self.position_of(target).is_ok() {
+            self.jump_target.set(None);
+            self.stick_to_bottom.set(false);
+            self.jump_hold.set(true);
+            self.jump_scrolled.set(false);
+            let list = self.list.downgrade();
+            let store = self.store.clone();
+            let scrolled = self.jump_scrolled.clone();
+            // After the pending scroll to the end, which reset() queued; the position is
+            // looked up again because rows may have been added meanwhile.
+            glib::idle_add_local_once(move || {
+                let Some(list) = list.upgrade() else { return };
+                let position = (0..store.n_items())
+                    .find(|&p| store.item(p).is_some_and(|o| item(&o).view.id == target));
+                if let Some(position) = position {
+                    list.scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+                }
+                scrolled.set(true);
+            });
+            return;
+        }
+        if target > first || self.complete.get() {
+            // Inside the loaded range but missing: deleted, or not visible to this user.
+            self.jump_target.set(None);
+            self.notify(&gettext("The message is no longer in this conversation."));
+        } else if self.jump_pages.get() >= MAX_JUMP_PAGES {
+            self.jump_target.set(None);
+            self.notify(&gettext(
+                "The message is too far back. Scroll up to load older messages.",
+            ));
+        } else if !self.loading_older.get()
+            && let Some(token) = self.token()
+        {
+            self.jump_pages.set(self.jump_pages.get() + 1);
+            self.loading_older.set(true);
+            (self.dispatch)(Command::LoadOlder {
+                token,
+                before: first,
+            });
+        }
     }
 
     pub fn append(self: &Rc<Self>, token: &str, messages: Vec<MessageView>) {
         if !self.is_current(token) {
             return;
         }
-        let was_at_bottom = self.stick_to_bottom.get() || self.at_bottom();
+        let was_at_bottom =
+            !self.jump_hold.get() && (self.stick_to_bottom.get() || self.at_bottom());
         let mut own = false;
         let mut fresh = Vec::new();
         for view in messages {
@@ -602,11 +719,15 @@ impl ChatView {
                 }
             }
         }
+        if own {
+            self.jump_hold.set(false);
+        }
         if was_at_bottom || own {
             self.scroll_to_end();
         }
         self.announce(&fresh);
         self.mark_read_if_visible();
+        self.try_jump();
     }
 
     pub fn update(&self, token: &str, messages: Vec<MessageView>) {
@@ -634,9 +755,17 @@ impl ChatView {
             .filter(|m| m.id < first)
             .map(boxed)
             .collect();
+        let added = objects.len();
         self.store.splice(0, 0, &objects);
         self.complete.set(complete);
         self.loading_older.set(false);
+        // An empty, incomplete page is how a failed load is answered.
+        if added == 0 && !complete && self.jump_target.take().is_some() {
+            self.notify(&gettext(
+                "Older messages could not be loaded, so the message was not found.",
+            ));
+        }
+        self.try_jump();
     }
 
     pub fn set_pending(&self, pending: &[PendingMessage]) {
@@ -908,6 +1037,10 @@ impl ChatView {
         let value = adjustment.value();
         if self.at_bottom() {
             self.stick_to_bottom.set(true);
+            // The user came back down after a jump: follow new messages again.
+            if self.jump_scrolled.get() {
+                self.jump_hold.set(false);
+            }
         } else if value < self.last_scroll.get() - 1.0 {
             self.stick_to_bottom.set(false);
         }

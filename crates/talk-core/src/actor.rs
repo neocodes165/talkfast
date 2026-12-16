@@ -403,6 +403,9 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 etag,
                 size,
             } => session.request(actions::load_preview(ctx, file_id, etag, size)),
+            Command::SearchMessages { query, cursor } => {
+                session.request(actions::search_messages(ctx, query, cursor));
+            }
             Command::SearchMentions { token, query } => {
                 session.request(actions::search_mentions(ctx, token, query));
             }

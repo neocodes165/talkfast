@@ -384,3 +384,29 @@ async fn shared_files_have_previews_for_recipients_against_real_server() {
     let preview = bob.file_preview(&file.id, 64).await.unwrap();
     assert!(preview.starts_with(&[0x89, b'P', b'N', b'G']) || preview.starts_with(&[0xff, 0xd8]));
 }
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn messages_are_found_by_search_against_real_server() {
+    let env = env();
+    let token = create_one_to_one(&env).await;
+    let alice = client(&env.url, &env.alice);
+    let word = reference_id("suchwort").replace('-', "");
+    let sent = alice
+        .send_message(
+            &token,
+            &text(&format!("Treffer {word} hier"), &reference_id("s")),
+        )
+        .await
+        .unwrap()
+        .expect("gesendete Nachricht");
+    let bob = client(&env.url, &env.bob);
+    let page = bob.search_messages(&word, None, 10).await.unwrap();
+    let hit = page
+        .hits
+        .iter()
+        .find(|hit| hit.message_id == sent.id)
+        .expect("Treffer");
+    assert_eq!(hit.token, token);
+    assert!(hit.text.contains(&word));
+}

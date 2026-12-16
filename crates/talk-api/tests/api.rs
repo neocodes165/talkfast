@@ -793,3 +793,56 @@ async fn oversized_previews_are_refused() {
     let error = client(&server).file_preview("1", 64).await.unwrap_err();
     assert!(matches!(error, talk_api::ApiError::Decode(_)), "{error:?}");
 }
+
+#[tokio::test]
+async fn message_search_reads_hits_and_stops_on_an_empty_page() {
+    let server = MockServer::start().await;
+    let entry = |id: &str| {
+        serde_json::json!({
+            "title": "Alice in Team",
+            "subline": "Hallo Bob",
+            "attributes": {"conversation": "abc", "messageId": id, "actorId": "alice", "timestamp": "1700000000"}
+        })
+    };
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/search/providers/talk-message/search"))
+        .and(query_param("term", "hallo"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ocs": {"meta": {"status": "ok", "statuscode": 200}, "data": {
+                "name": "Messages", "isPaginated": true, "cursor": 2,
+                "entries": [entry("5"), entry("7"), {"title": "kaputt", "subline": "", "attributes": {}}]
+            }}
+        })))
+        .mount(&server)
+        .await;
+    let page = client(&server)
+        .search_messages("hallo", None, 3)
+        .await
+        .unwrap();
+    assert_eq!(page.hits.len(), 2);
+    assert_eq!(page.hits[0].token, "abc");
+    assert_eq!(page.hits[1].message_id, 7);
+    assert_eq!(page.hits[0].timestamp, 1_700_000_000);
+    assert_eq!(page.cursor.as_deref(), Some("2"));
+    // A short page still has a cursor: the server may have dropped entries.
+    let page = client(&server)
+        .search_messages("hallo", None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.cursor.as_deref(), Some("2"));
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/search/providers/talk-message/search"))
+        .and(query_param("term", "leer"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ocs": {"meta": {"status": "ok", "statuscode": 200}, "data": {
+                "name": "Messages", "isPaginated": true, "cursor": 9, "entries": []
+            }}
+        })))
+        .mount(&server)
+        .await;
+    let page = client(&server)
+        .search_messages("leer", None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.cursor, None);
+}

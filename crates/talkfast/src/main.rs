@@ -7,6 +7,7 @@ mod metrics;
 mod new_chat;
 mod notify;
 mod rooms;
+mod search;
 mod settings;
 mod switcher;
 mod text;
@@ -40,6 +41,7 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.next-room", &["<Alt>Down"]);
     app.set_accels_for_action("win.new-chat", &["<Control>n"]);
     app.set_accels_for_action("win.go-to", &["<Control>k"]);
+    app.set_accels_for_action("win.search", &["<Control>f"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.preferences", &["<Control>comma"]);
 

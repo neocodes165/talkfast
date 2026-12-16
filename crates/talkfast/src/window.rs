@@ -12,6 +12,7 @@ use crate::metrics::{self, Mode};
 use crate::new_chat::NewChatDialog;
 use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
+use crate::search::SearchDialog;
 use crate::settings;
 use crate::switcher::Switcher;
 use crate::tray::Unread;
@@ -34,6 +35,7 @@ pub struct Window {
     dispatch: Dispatch,
     new_chat: RefCell<Option<Rc<NewChatDialog>>>,
     switcher: RefCell<Option<Rc<Switcher>>>,
+    search: RefCell<Option<Rc<SearchDialog>>>,
     // From the ServerFeatures event; defaults until the server answers.
     features: Cell<ServerFeatures>,
     mark_unread: gio::SimpleAction,
@@ -49,6 +51,7 @@ impl Window {
         let menu = gio::Menu::new();
         menu.append(Some(&gettext("New Chat")), Some("win.new-chat"));
         menu.append(Some(&gettext("Go to Conversation")), Some("win.go-to"));
+        menu.append(Some(&gettext("Search Messages")), Some("win.search"));
         menu.append(Some(&gettext("Preferences")), Some("win.preferences"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
@@ -137,6 +140,7 @@ impl Window {
             dispatch,
             new_chat: RefCell::new(None),
             switcher: RefCell::new(None),
+            search: RefCell::new(None),
             features: Cell::new(ServerFeatures::default()),
             mark_unread: gio::SimpleAction::new("mark-unread", None),
             measured: std::cell::Cell::new(false),
@@ -184,6 +188,20 @@ impl Window {
             }
         });
         self.window.add_action(&go_to);
+        let search = gio::SimpleAction::new("search", None);
+        let weak = Rc::downgrade(self);
+        search.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade() {
+                window.open_search();
+            }
+        });
+        self.window.add_action(&search);
+        let weak = Rc::downgrade(self);
+        self.chat.on_notice(move |text| {
+            if let Some(window) = weak.upgrade() {
+                window.toast(text);
+            }
+        });
 
         // The chat closes: while it is visible, the read marker would be set again.
         let weak = Rc::downgrade(self);
@@ -269,6 +287,37 @@ impl Window {
         });
         switcher.dialog.present(Some(&self.window));
         *self.switcher.borrow_mut() = Some(switcher);
+    }
+
+    fn open_search(self: &Rc<Self>) {
+        if !self.can_open_dialog() || self.search.borrow().is_some() {
+            return;
+        }
+        let dialog = SearchDialog::new(self.dispatch.clone());
+        let weak = Rc::downgrade(self);
+        dialog.dialog.connect_closed(move |_| {
+            let Some(window) = weak.upgrade() else { return };
+            let closed = window.search.borrow_mut().take();
+            // Opened after closing, so focus ends on the message and not on the dialog's
+            // previous focus.
+            if let Some(hit) = closed.and_then(|dialog| dialog.take_chosen()) {
+                if window.rooms.rooms().iter().any(|r| r.token == hit.token) {
+                    window.rooms.open(&hit.token);
+                    window.chat.jump_to(hit.message_id);
+                } else {
+                    window.toast(&gettext("You are no longer in this conversation."));
+                }
+            }
+        });
+        dialog.dialog.present(Some(&self.window));
+        *self.search.borrow_mut() = Some(dialog);
+    }
+
+    fn close_search(&self) {
+        let dialog = self.search.borrow_mut().take();
+        if let Some(dialog) = dialog {
+            dialog.dialog.force_close();
+        }
     }
 
     fn close_switcher(&self) {
@@ -473,6 +522,7 @@ impl Window {
         self.withdraw_notifications();
         self.close_new_chat();
         self.close_switcher();
+        self.close_search();
         self.chat.close();
         // Previews of the old session must not be shown to the next account.
         self.chat.forget_previews();
@@ -583,6 +633,16 @@ impl Window {
                 data,
                 ..
             } => self.chat.preview_loaded(&file_id, &etag, &data),
+            Event::MessagesFound {
+                query,
+                cursor,
+                result,
+            } => {
+                let dialog = self.search.borrow().clone();
+                if let Some(dialog) = dialog {
+                    dialog.show_results(&query, cursor.as_deref(), result);
+                }
+            }
             Event::MentionsFound {
                 token,
                 query,

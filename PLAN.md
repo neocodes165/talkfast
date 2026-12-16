@@ -14,6 +14,7 @@ Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
 | Zielserver (Firmeninstanz) | Nextcloud 35.0.2.2 mit Talk 25.0.8 (geprüft über `status.php`) |
 | Echtzeit auf dem Zielserver | `notify_push` installiert (Typen `files`, `activities`, `notifications`); externe Signalisierung (HPB) aktiv (`spreed.config.signaling.mode = external`); geprüft über die Capabilities |
 | IdP-Anbindung | Per `user_oidc` (Login-Weiterleitung über `/apps/user_oidc/`) |
+| Anmeldung | Nur Verfahren A (Login Flow v2 mit SSO) und C (App-Passwort). Verfahren B (OIDC direkt gegen den IdP) ist zurückgestellt: A funktioniert mit dem Firmen-IdP, B bräuchte Client-ID und Bearer-Prüfung beim Admin und erzeugt derzeit eine Sitzung pro Anfrage (`user_oidc` #1584). Wieder aufnehmen nur, wenn eine Richtlinie Tokens direkt vom IdP verlangt |
 | Mindestversion | Nextcloud 33 / Talk 23; ältere Server lehnt der Client beim Login ab (Abschnitt 4) |
 | UI-Sprachen | Deutsch und Englisch ab M1 |
 | Lokaler Cache | Erlaubt, verschlüsselt mit SQLCipher; Schlüssel im Secret Service (Abschnitt 5) |
@@ -276,6 +277,7 @@ Alle OCS-Aufrufe:
 | Konversation anlegen | `POST v4/room` | `roomType` 1 (1:1, `invite` = User-ID) bzw. 2 (Gruppe, `roomName`); **[Annahme: Parameter aus `conversation.md` in Erinnerung, vor M2 gegen die Doku zu Talk 25 prüfen]** |
 | Teilnehmende hinzufügen | `POST v4/room/{token}/participants` | `newParticipant`, `source` (`users`, `groups` …); für Gruppen beim Anlegen **[Annahme, wie oben prüfen]** |
 | Personensuche | `GET /ocs/v2.php/core/autocomplete/get` | Suche nach Personen und Gruppen für „Neuer Chat“ **[ungeklärt: Parameter, die das Talk-Web-Frontend nutzt; vor M2 prüfen]** |
+| Nachrichtensuche | `GET /ocs/v2.php/search/providers/talk-message/search` | Unified Search von Nextcloud, nicht in der Talk-Doku. Gegen Talk 25 geprüft: `term`, `limit`, `cursor`; Einträge mit `title`, `subline` (Text) und `attributes.conversation`, `messageId`, `timestamp` (Strings) |
 | Geteilte Medien | `GET v1/chat/{token}/share/overview` | `rich-object-list-media` (optional) |
 | Datei-Vorschau | `GET /index.php/core/preview?fileId=…&x=…&y=…&a=1` | Nicht in der Talk-Doku belegt, gegen Talk 25 geprüft: funktioniert mit App-Passwort für Absender und Empfänger. Dateinachrichten haben den Text `{file}` und einen Parameter vom Typ `file` mit `id`, `name`, `size`, `mimetype`, `etag`, `link`, `preview-available`, `width`, `height` (Werte als Strings) |
 | Benachrichtigungen | `GET /ocs/v2.php/apps/notifications/api/v2/notifications` | `If-None-Match` mit ETag → 304; 204 = Polling stark drosseln; Header `X-Nextcloud-User-Status: dnd` → nicht anzeigen |
@@ -484,7 +486,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 
 ### M2 – Beta
 
-- OAuth 2.0 / OIDC direkt gegen den Firmen-IdP (Verfahren B): PKCE, Loopback-Redirect, Refresh im Hintergrund, Revocation beim Logout; hinter einer Einstellung, bis `user_oidc` #1584 gelöst ist.
+- ~~OAuth 2.0 / OIDC direkt gegen den Firmen-IdP (Verfahren B)~~: zurückgestellt, siehe „Entscheidungen“.
 - Erwähnungen mit Autocomplete; Markdown-Grundformatierung, Links, Mentions als Chips.
 - Reaktionen; Bearbeiten und Löschen eigener Nachrichten; Als-ungelesen-markieren.
 - Dateianhänge anzeigen: Vorschau, extern öffnen (Portal OpenURI); Klärung von Preview und `messageParameters`.
@@ -492,7 +494,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 - Tray mit Badge, Single Instance, Autostart (Portal Background).
 - Benutzerstatus setzen; Status in 1:1-Räumen anzeigen; Benachrichtigungsstufe je Raum.
 - Neue Konversation: Dialog „Neuer Chat“ mit Personensuche; 1:1 und Gruppe (Name, Teilnehmende); bestehender 1:1-Chat wird geöffnet statt doppelt angelegt.
-- Lokale Suche (FTS5), Schnellwechsler `Ctrl+K`.
+- Nachrichtensuche über die Unified Search des Servers (ganzer Verlauf statt nur Cache; lokale FTS5-Suche entfällt vorerst), Schnellwechsler `Ctrl+K`.
 - Volle Barrierefreiheits-Prüfung mit Orca; Kontrast-Audit; Live-Regionen.
 - Performance-Regressionstests in CI.
 - Build für interne Tests (z. B. Flatpak-Bundle oder Tarball).
@@ -560,7 +562,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 
 ## Offene Punkte
 
-1. **IdP-Produkt und Bearer-Validierung:** Nur relevant für Verfahren B. Der Nextcloud-Admin muss angeben, welcher IdP es ist und ob `check-bearer` für den `user_oidc`-Provider aktiviert werden kann. Verfahren A (Login Flow v2 mit SSO) braucht das nicht.
+1. **IdP-Produkt und Bearer-Validierung:** Entfällt, solange Verfahren B zurückgestellt ist. Nur relevant für Verfahren B. Der Nextcloud-Admin muss angeben, welcher IdP es ist und ob `check-bearer` für den `user_oidc`-Provider aktiviert werden kann. Verfahren A (Login Flow v2 mit SSO) braucht das nicht.
 2. **Vertrieb:** Wird entschieden, sobald ein veröffentlichungsreifer Stand erreicht ist.
 3. **Firmenspezifische Werte** (Server-URL, IdP) gehören nicht ins öffentliche Repository. Eine Vorbelegung für Firmeninstallationen erfolgt, falls gewünscht, über eine separate Konfigurationsdatei.
 

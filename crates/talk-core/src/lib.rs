@@ -14,7 +14,7 @@ pub use actor::Core;
 pub use config::{CoreConfig, SyncIntervals};
 pub use messages::{
     AccountInfo, Command, ConnectionState, Event, MentionView, NewChat, NotificationView,
-    PersonView, ServerFeatures,
+    PersonView, SearchHitView, SearchResults, ServerFeatures,
 };
 pub use rich::{SpanStyle, TextSpan};
 pub use view::{

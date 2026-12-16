@@ -234,3 +234,46 @@ async fn failed_preview_is_reported() {
         _ => None,
     });
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn message_search_answers_with_hits_and_errors() {
+    let server = server().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/search/providers/talk-message/search"))
+        .and(query_param("term", "hallo"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({
+            "name": "Messages", "isPaginated": true, "cursor": 1,
+            "entries": [{"title": "Bob", "subline": "hallo",
+                "attributes": {"conversation": "r1", "messageId": "42", "actorId": "bob", "timestamp": "5"}}]
+        }))))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/search/providers/talk-message/search"))
+        .and(query_param("term", "kaputt"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::SearchMessages {
+        query: "hallo".into(),
+        cursor: None,
+    });
+    let results = wait_for(&client, "Suchtreffer", |e| match e {
+        Event::MessagesFound { query, result, .. } if query == "hallo" => Some(result.clone()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(results.hits.len(), 1);
+    assert_eq!(results.hits[0].message_id, 42);
+    client.core.send(Command::SearchMessages {
+        query: "kaputt".into(),
+        cursor: None,
+    });
+    let failed = wait_for(&client, "Suchfehler", |e| match e {
+        Event::MessagesFound { query, result, .. } if query == "kaputt" => Some(result.clone()),
+        _ => None,
+    });
+    assert!(failed.is_err());
+}

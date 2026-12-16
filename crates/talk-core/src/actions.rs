@@ -7,7 +7,7 @@ use talk_api::ApiError;
 use tokio::sync::mpsc;
 
 use crate::context::Ctx;
-use crate::messages::{Event, MentionView};
+use crate::messages::{Event, MentionView, SearchHitView, SearchResults};
 use crate::sync::rooms;
 use crate::view::mention_markup;
 
@@ -135,6 +135,43 @@ fn fail(ctx: &Ctx, what: &str, error: ApiError) {
 
 // Short list for the popup under the composer; typing more narrows it down.
 const MENTION_LIMIT: u32 = 8;
+// Hits per page of the message search.
+const SEARCH_PAGE: u32 = 25;
+
+pub(crate) async fn search_messages(ctx: Arc<Ctx>, query: String, cursor: Option<String>) {
+    let result = match ctx
+        .client
+        .search_messages(&query, cursor.as_deref(), SEARCH_PAGE)
+        .await
+    {
+        Ok(page) => Ok(SearchResults {
+            hits: page
+                .hits
+                .into_iter()
+                .map(|hit| SearchHitView {
+                    token: hit.token,
+                    message_id: hit.message_id,
+                    title: hit.title,
+                    text: hit.text,
+                    timestamp: hit.timestamp,
+                })
+                .collect(),
+            next_cursor: page.cursor,
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "Nachrichtensuche fehlgeschlagen");
+            if matches!(error, ApiError::Unauthorized) {
+                ctx.handle_error(ApiError::Unauthorized);
+            }
+            Err(error.to_string())
+        }
+    };
+    ctx.emit(Event::MessagesFound {
+        query,
+        cursor,
+        result,
+    });
+}
 
 pub(crate) async fn search_mentions(ctx: Arc<Ctx>, token: String, query: String) {
     let suggestions = match ctx
