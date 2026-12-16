@@ -13,7 +13,7 @@ Schneller, schlanker Linux-Desktop-Client für den Chat von Nextcloud Talk. Er i
 cargo test --workspace                          # Unit- und Mock-Tests
 scripts/dev-server.sh up                        # lokales Nextcloud 35 + Talk in Docker (Port 18080)
 set -a; . target/dev-server.env; set +a
-cargo test -p talk-api --test live -- --ignored # Tests gegen den lokalen Server
+cargo test -p talk-api --test live -- --ignored --test-threads=1 # Tests gegen den lokalen Server
 cargo test -p talk-auth --test live -- --ignored --test-threads=1 # Login, Logout, Schlüsselbund
 cargo test -p talk-core --test live -- --ignored # zwei Kerne: Chat, Lesemarker, Benachrichtigung, Neustart, Logout
 scripts/dev-server.sh down                      # Container und Testdaten entfernen

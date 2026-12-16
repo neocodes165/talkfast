@@ -4,7 +4,7 @@ use std::sync::Arc;
 use talk_api::{ApiError, Person};
 
 use crate::context::Ctx;
-use crate::messages::{Event, NewChat, PersonView};
+use crate::messages::{Event, NewChat, PersonView, ServerFeatures};
 use crate::sync::rooms;
 
 // Enough for a dialog list; narrower searches find the rest.
@@ -36,12 +36,22 @@ pub(crate) async fn search(ctx: Arc<Ctx>, query: String, include_groups: bool) {
 pub(crate) async fn server_features(ctx: Arc<Ctx>) {
     match ctx.client.capabilities().await {
         Ok(capabilities) => {
-            // Unknown on old servers: groups stay allowed, the server decides.
-            let can_create_groups = capabilities
-                .spreed
-                .and_then(|s| s.config.conversations.can_create)
-                .unwrap_or(true);
-            ctx.emit(Event::ServerFeatures { can_create_groups });
+            let Some(spreed) = capabilities.spreed else {
+                return;
+            };
+            let defaults = ServerFeatures::default();
+            ctx.emit(Event::ServerFeatures(ServerFeatures {
+                // Unknown on old servers: groups stay allowed, the server decides.
+                can_create_groups: spreed
+                    .config
+                    .conversations
+                    .can_create
+                    .unwrap_or(defaults.can_create_groups),
+                reactions: spreed.has("reactions"),
+                edit_messages: spreed.has("edit-messages"),
+                delete_messages_unlimited: spreed.has("delete-messages-unlimited"),
+                mark_unread: spreed.has("chat-unread"),
+            }));
         }
         Err(error) => tracing::debug!(%error, "Capabilities nicht abrufbar"),
     }

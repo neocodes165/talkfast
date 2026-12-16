@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use talk_core::{Command, MessageView, PendingMessage};
+use talk_core::{Command, MessageView, PendingMessage, ServerFeatures};
 
 use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::text::{LaidOutText, WrappedText, invalidate_layouts};
@@ -13,6 +13,10 @@ use crate::window::Dispatch;
 // At most one screen reader announcement of new messages in this interval; further
 // messages are summarised in the next one.
 const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(3);
+// Server limits for own messages (spreed docs/chat.md): editing up to 24 hours,
+// deleting up to 6 hours unless the server reports `delete-messages-unlimited`.
+const EDIT_WINDOW_SECS: i64 = 24 * 60 * 60;
+const DELETE_WINDOW_SECS: i64 = 6 * 60 * 60;
 
 struct ChatItem {
     view: MessageView,
@@ -59,20 +63,8 @@ impl ChatItem {
         } else {
             view.text.clone()
         };
-        let mut footer = Vec::new();
-        if view.edited && !view.deleted {
-            footer.push(gettext("edited"));
-        }
-        if !view.reactions.is_empty() {
-            footer.push(
-                view.reactions
-                    .iter()
-                    .map(|r| format!("{} {}", r.emoji, r.count))
-                    .collect::<Vec<_>>()
-                    .join("  "),
-            );
-        }
-        let footer = (!footer.is_empty()).then(|| footer.join(" · "));
+        // Reactions have their own buttons below the text.
+        let footer = (view.edited && !view.deleted).then(|| gettext("edited"));
 
         let mut spoken = vec![if view.system {
             body.clone()
@@ -136,10 +128,15 @@ pub struct ChatView {
     pending: gtk::ListBox,
     reply_bar: gtk::Box,
     reply_label: gtk::Label,
+    cancel_reply: gtk::Button,
+    menu_button: gtk::MenuButton,
     input: gtk::TextView,
     dispatch: Dispatch,
     token: RefCell<Option<String>>,
     reply_to: Cell<Option<i64>>,
+    // Message being edited in the composer; excludes reply_to.
+    editing: Cell<Option<i64>>,
+    features: Cell<ServerFeatures>,
     complete: Cell<bool>,
     loading_older: Cell<bool>,
     last_marked: Cell<i64>,
@@ -157,7 +154,6 @@ impl ChatView {
         let store = gio::ListStore::new::<glib::BoxedAnyObject>();
         let list = gtk::ListView::builder()
             .model(&gtk::NoSelection::new(Some(store.clone())))
-            .factory(&row_factory())
             .build();
         list.update_property(&[
             gtk::accessible::Property::Label(&gettext("Messages")),
@@ -221,8 +217,18 @@ impl ChatView {
         stack.add_named(&content, Some("chat"));
 
         let title = adw::WindowTitle::new("", "");
+        let chat_menu = gio::Menu::new();
+        chat_menu.append(Some(&gettext("Mark as unread")), Some("win.mark-unread"));
+        let menu_button = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .menu_model(&chat_menu)
+            .tooltip_text(gettext("Conversation menu"))
+            .visible(false)
+            .build();
+        let header = adw::HeaderBar::builder().title_widget(&title).build();
+        header.pack_end(&menu_button);
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&adw::HeaderBar::builder().title_widget(&title).build());
+        toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&stack));
         let page = adw::NavigationPage::builder()
             .title(gettext("Conversation"))
@@ -239,10 +245,14 @@ impl ChatView {
             pending,
             reply_bar,
             reply_label,
+            cancel_reply: cancel_reply.clone(),
+            menu_button,
             input,
             dispatch,
             token: RefCell::new(None),
             reply_to: Cell::new(None),
+            editing: Cell::new(None),
+            features: Cell::new(ServerFeatures::default()),
             complete: Cell::new(false),
             loading_older: Cell::new(false),
             last_marked: Cell::new(0),
@@ -253,6 +263,8 @@ impl ChatView {
             stick_to_bottom: Cell::new(true),
             last_scroll: Cell::new(0.0),
         });
+        chat.list
+            .set_factory(Some(&row_factory(Rc::downgrade(&chat))));
         chat.connect_signals(&send_button, &cancel_reply);
         chat
     }
@@ -281,9 +293,19 @@ impl ChatView {
                     chat.submit();
                     glib::Propagation::Stop
                 }
-                gdk::Key::Escape if chat.reply_to.get().is_some() => {
+                gdk::Key::Escape
+                    if chat.reply_to.get().is_some() || chat.editing.get().is_some() =>
+                {
                     chat.set_reply(None);
                     glib::Propagation::Stop
+                }
+                // Up in an empty composer edits the last own message.
+                gdk::Key::Up if chat.composer_text().is_empty() => {
+                    if chat.edit_last_own() {
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
                 }
                 _ => glib::Propagation::Proceed,
             }
@@ -369,6 +391,7 @@ impl ChatView {
         self.last_fresh.borrow_mut().take();
         self.set_title(name, subtitle);
         self.stack.set_visible_child_name("chat");
+        self.menu_button.set_visible(true);
         (self.dispatch)(Command::OpenRoom {
             token: token.to_owned(),
         });
@@ -391,6 +414,8 @@ impl ChatView {
         self.store.remove_all();
         self.set_pending(&[]);
         self.stack.set_visible_child_name("empty");
+        self.menu_button.set_visible(false);
+        self.set_reply(None);
         self.set_title("", "");
         (self.dispatch)(Command::CloseRoom);
     }
@@ -544,7 +569,13 @@ impl ChatView {
         row.upcast()
     }
 
+    // Also ends editing: the bar shows either a reply or an edit.
     fn set_reply(&self, target: Option<&ChatItem>) {
+        if self.editing.take().is_some() {
+            self.input.buffer().set_text("");
+        }
+        self.cancel_reply
+            .set_tooltip_text(Some(&gettext("Cancel reply")));
         self.reply_to.set(target.map(|t| t.view.id));
         match target {
             Some(target) => {
@@ -566,11 +597,28 @@ impl ChatView {
         }
     }
 
+    fn composer_text(&self) -> String {
+        let buffer = self.input.buffer();
+        buffer
+            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+            .to_string()
+    }
+
     fn submit(&self) {
         let Some(token) = self.token() else { return };
         let buffer = self.input.buffer();
         let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
         if text.trim().is_empty() {
+            return;
+        }
+        if let Some(message_id) = self.editing.take() {
+            (self.dispatch)(Command::EditMessage {
+                token,
+                message_id,
+                text: text.to_string(),
+            });
+            buffer.set_text("");
+            self.set_reply(None);
             return;
         }
         (self.dispatch)(Command::Send {
@@ -581,6 +629,145 @@ impl ChatView {
         buffer.set_text("");
         self.set_reply(None);
         self.scroll_to_end();
+    }
+
+    pub fn set_features(&self, features: ServerFeatures) {
+        self.features.set(features);
+    }
+
+    fn find(&self, id: i64) -> Option<Rc<ChatItem>> {
+        let position = self.position_of(id).ok()?;
+        self.store.item(position).map(|object| item(&object))
+    }
+
+    fn can_edit(&self, view: &MessageView) -> bool {
+        view.own
+            && view.text_editable
+            && !view.system
+            && !view.deleted
+            && self.features.get().edit_messages
+            && age_secs(view.timestamp) < EDIT_WINDOW_SECS
+    }
+
+    fn can_delete(&self, view: &MessageView) -> bool {
+        view.own
+            && !view.system
+            && !view.deleted
+            && (self.features.get().delete_messages_unlimited
+                || age_secs(view.timestamp) < DELETE_WINDOW_SECS)
+    }
+
+    // Entries depend on the message; built when the menu opens.
+    fn message_menu(&self, id: i64) -> Option<gio::Menu> {
+        let chat_item = self.find(id)?;
+        let view = &chat_item.view;
+        let menu = gio::Menu::new();
+        let target = id.to_variant();
+        let entry = |label: &str, action: &str, target: Option<&glib::Variant>| {
+            let entry = gio::MenuItem::new(Some(label), None);
+            entry.set_action_and_target_value(Some(action), target);
+            menu.append_item(&entry);
+        };
+        if !view.deleted {
+            entry(&gettext("Reply"), "chat.reply", Some(&target));
+            if self.features.get().reactions {
+                entry(&gettext("Add reaction…"), "row.react", None);
+            }
+            entry(&gettext("Copy text"), "chat.copy", Some(&target));
+        }
+        if self.can_edit(view) {
+            entry(&gettext("Edit"), "chat.edit", Some(&target));
+        }
+        if self.can_delete(view) {
+            entry(&gettext("Delete…"), "chat.delete", Some(&target));
+        }
+        (menu.n_items() > 0).then_some(menu)
+    }
+
+    fn set_reaction(&self, message_id: i64, emoji: &str, add: bool) {
+        if let Some(token) = self.token() {
+            (self.dispatch)(Command::SetReaction {
+                token,
+                message_id,
+                emoji: emoji.to_owned(),
+                add,
+            });
+        }
+    }
+
+    fn copy_text(&self, id: i64) {
+        if let Some(chat_item) = self.find(id) {
+            self.list.clipboard().set_text(&chat_item.view.text);
+            self.list.announce(
+                &gettext("Message text copied"),
+                gtk::AccessibleAnnouncementPriority::Medium,
+            );
+        }
+    }
+
+    fn start_edit(&self, id: i64) {
+        let Some(chat_item) = self.find(id) else {
+            return;
+        };
+        if !self.can_edit(&chat_item.view) {
+            return;
+        }
+        self.set_reply(None);
+        self.editing.set(Some(id));
+        self.input.buffer().set_text(&chat_item.view.text);
+        let text = gettext("Editing message. Enter saves, Escape cancels.");
+        self.reply_label.set_label(&text);
+        self.cancel_reply
+            .set_tooltip_text(Some(&gettext("Cancel editing")));
+        self.reply_bar.set_visible(true);
+        self.input.grab_focus();
+        self.input
+            .announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+
+    fn edit_last_own(&self) -> bool {
+        let count = self.store.n_items();
+        let last_own = (0..count)
+            .rev()
+            .filter_map(|position| self.store.item(position).map(|object| item(&object)))
+            .find(|chat_item| chat_item.view.own && !chat_item.view.system);
+        match last_own {
+            Some(chat_item) if self.can_edit(&chat_item.view) => {
+                self.start_edit(chat_item.view.id);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn confirm_delete(self: &Rc<Self>, id: i64) {
+        let Some(chat_item) = self.find(id) else {
+            return;
+        };
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("Delete message?")),
+            Some(&gettext(
+                "The message is deleted for everyone in the conversation.",
+            )),
+        );
+        dialog.add_response("cancel", &gettext("Cancel"));
+        dialog.add_response("delete", &gettext("Delete"));
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let weak = Rc::downgrade(self);
+        let message_id = chat_item.view.id;
+        dialog.connect_response(None, move |_, response| {
+            if response != "delete" {
+                return;
+            }
+            if let Some(chat) = weak.upgrade()
+                && let Some(token) = chat.token()
+            {
+                (chat.dispatch)(Command::DeleteMessage { token, message_id });
+            }
+        });
+        dialog.present(Some(&self.list));
     }
 
     fn scrolled(&self, adjustment: &gtk::Adjustment) {
@@ -684,9 +871,12 @@ impl ChatView {
     }
 }
 
-fn row_factory() -> gtk::SignalListItemFactory {
+// Builds rows for the message list. The action menu is created when it opens, the
+// emoji chooser when it is first used: both are too costly for every bound row.
+fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
+    let weak = chat.clone();
+    factory.connect_setup(move |_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().expect("ListItem");
         let header = gtk::Label::builder()
             .xalign(0.0)
@@ -699,15 +889,34 @@ fn row_factory() -> gtk::SignalListItemFactory {
             .action_name("chat.reply")
             .css_classes(["flat", "circular"])
             .build();
+        let more = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .tooltip_text(gettext("More actions"))
+            .css_classes(["flat", "circular"])
+            .build();
+        let chat = weak.clone();
+        more.set_create_popup_func(move |button| {
+            if let Some(chat) = chat.upgrade() {
+                button.set_menu_model(chat.message_menu(message_id(button)).as_ref());
+            }
+        });
+        install_row_actions(&more, weak.clone());
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&header);
         top.append(&reply_button);
+        top.append(&more);
         let reply = gtk::Label::builder()
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["dim-label", "caption"])
             .build();
         let body = WrappedText::default();
+        let reactions = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(4)
+            .visible(false)
+            .build();
+        reactions.update_property(&[gtk::accessible::Property::Label(&gettext("Reactions"))]);
         let footer = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dim-label", "caption"])
@@ -723,12 +932,13 @@ fn row_factory() -> gtk::SignalListItemFactory {
         row.append(&top);
         row.append(&reply);
         row.append(&body);
+        row.append(&reactions);
         row.append(&footer);
         item.set_child(Some(&row));
     });
-    factory.connect_bind(|_, list_item| {
+    factory.connect_bind(move |_, list_item| {
         let list_item = list_item.downcast_ref::<gtk::ListItem>().expect("ListItem");
-        let chat = item(&list_item.item().expect("bound item"));
+        let chat_item = item(&list_item.item().expect("bound item"));
         let row = list_item.child().and_downcast::<gtk::Box>().expect("row");
         let top = row.first_child().and_downcast::<gtk::Box>().expect("top");
         let header = top
@@ -739,6 +949,10 @@ fn row_factory() -> gtk::SignalListItemFactory {
             .next_sibling()
             .and_downcast::<gtk::Button>()
             .expect("reply");
+        let more = reply_button
+            .next_sibling()
+            .and_downcast::<gtk::MenuButton>()
+            .expect("more");
         let reply = top
             .next_sibling()
             .and_downcast::<gtk::Label>()
@@ -747,32 +961,135 @@ fn row_factory() -> gtk::SignalListItemFactory {
             .next_sibling()
             .and_downcast::<WrappedText>()
             .expect("body");
-        let footer = body
+        let reactions = body
+            .next_sibling()
+            .and_downcast::<gtk::Box>()
+            .expect("reactions");
+        let footer = reactions
             .next_sibling()
             .and_downcast::<gtk::Label>()
             .expect("footer");
 
-        if header.label().as_str() != chat.header {
-            header.set_label(&chat.header);
+        let view = &chat_item.view;
+        if header.label().as_str() != chat_item.header {
+            header.set_label(&chat_item.header);
         }
-        let replyable = !chat.view.system && !chat.view.deleted;
+        let replyable = !view.system && !view.deleted;
         reply_button.set_visible(replyable);
-        reply_button.set_action_target_value(Some(&chat.view.id.to_variant()));
-        let reply_text = gettext_f("Reply to {author}", &[("author", &chat.view.author)]);
+        reply_button.set_action_target_value(Some(&view.id.to_variant()));
+        let reply_text = gettext_f("Reply to {author}", &[("author", &view.author)]);
         reply_button.update_property(&[gtk::accessible::Property::Label(&reply_text)]);
-        reply.set_label(chat.reply.as_deref().unwrap_or_default());
-        reply.set_visible(chat.reply.is_some());
-        body.set_text(&chat.body);
-        if chat.view.system || chat.view.deleted {
+        // Deleted messages have no actions left: no button that opens nothing.
+        more.set_visible(!view.system && !view.deleted);
+        // Read by the popup function and the row actions.
+        more.set_widget_name(&view.id.to_string());
+        more.update_property(&[gtk::accessible::Property::Label(&gettext_f(
+            "More actions for the message from {author}",
+            &[("author", &view.author)],
+        ))]);
+        reply.set_label(chat_item.reply.as_deref().unwrap_or_default());
+        reply.set_visible(chat_item.reply.is_some());
+        body.set_text(&chat_item.body);
+        if view.system || view.deleted {
             row.add_css_class("dim-label");
         } else {
             row.remove_css_class("dim-label");
         }
-        footer.set_label(chat.footer.as_deref().unwrap_or_default());
-        footer.set_visible(chat.footer.is_some());
-        list_item.set_accessible_label(&chat.accessible);
+        let enabled = chat
+            .upgrade()
+            .is_some_and(|chat| chat.features.get().reactions);
+        bind_reactions(&reactions, view, enabled, chat.clone());
+        footer.set_label(chat_item.footer.as_deref().unwrap_or_default());
+        footer.set_visible(chat_item.footer.is_some());
+        list_item.set_accessible_label(&chat_item.accessible);
     });
     factory
+}
+
+fn message_id(widget: &impl IsA<gtk::Widget>) -> i64 {
+    widget.as_ref().widget_name().parse().unwrap_or_default()
+}
+
+// One toggle button per reaction; pressed means the user's own reaction.
+// The pressed state always shows the server's state: a click only sends the change,
+// the row is rebound when the server confirms it.
+fn bind_reactions(
+    container: &gtk::Box,
+    view: &MessageView,
+    enabled: bool,
+    chat: std::rc::Weak<ChatView>,
+) {
+    while let Some(child) = container.first_child() {
+        container.remove(&child);
+    }
+    container.set_visible(!view.reactions.is_empty() && !view.deleted);
+    if view.deleted {
+        return;
+    }
+    for reaction in &view.reactions {
+        let button = gtk::ToggleButton::builder()
+            .label(format!("{} {}", reaction.emoji, reaction.count))
+            .active(reaction.own)
+            .sensitive(enabled)
+            .css_classes(["flat", "caption"])
+            .build();
+        let count = reaction.count.to_string();
+        let spoken = if reaction.own {
+            ngettext_f(
+                "{emoji} from {count} person including you, press to remove yours",
+                "{emoji} from {count} people including you, press to remove yours",
+                u32::try_from(reaction.count).unwrap_or(u32::MAX),
+                &[("emoji", &reaction.emoji), ("count", &count)],
+            )
+        } else {
+            ngettext_f(
+                "{emoji} from {count} person, press to add yours",
+                "{emoji} from {count} people, press to add yours",
+                u32::try_from(reaction.count).unwrap_or(u32::MAX),
+                &[("emoji", &reaction.emoji), ("count", &count)],
+            )
+        };
+        button.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+        button.set_tooltip_text(Some(&spoken));
+        let (id, emoji, own) = (view.id, reaction.emoji.clone(), reaction.own);
+        let chat = chat.clone();
+        button.connect_clicked(move |button| {
+            button.set_active(own);
+            if let Some(chat) = chat.upgrade() {
+                chat.set_reaction(id, &emoji, !own);
+            }
+        });
+        container.append(&button);
+    }
+}
+
+// "row.react": the emoji chooser of one row, created on first use.
+fn install_row_actions(more: &gtk::MenuButton, chat: std::rc::Weak<ChatView>) {
+    let group = gio::SimpleActionGroup::new();
+    let react = gio::SimpleAction::new("react", None);
+    let anchor = more.downgrade();
+    react.connect_activate(move |_, _| {
+        let Some(anchor) = anchor.upgrade() else {
+            return;
+        };
+        let chooser = gtk::EmojiChooser::new();
+        chooser.set_parent(&anchor);
+        let id = message_id(&anchor);
+        let chat = chat.clone();
+        chooser.connect_emoji_picked(move |_, emoji| {
+            if let Some(chat) = chat.upgrade() {
+                chat.set_reaction(id, emoji, true);
+            }
+        });
+        chooser.connect_closed(|chooser| {
+            // Unparenting inside the closed signal would destroy it mid-emission.
+            let chooser = chooser.clone();
+            glib::idle_add_local_once(move || chooser.unparent());
+        });
+        chooser.popup();
+    });
+    group.add_action(&react);
+    more.insert_action_group("row", Some(&group));
 }
 
 fn composer() -> (gtk::Box, gtk::TextView, gtk::Button) {
@@ -822,9 +1139,31 @@ fn composer() -> (gtk::Box, gtk::TextView, gtk::Button) {
     (composer, input, send)
 }
 
-// "chat.reply" action, targeted by the reply button of each message row.
+type MessageAction = fn(&Rc<ChatView>, i64);
+
+fn age_secs(timestamp: i64) -> i64 {
+    glib::real_time() / 1_000_000 - timestamp
+}
+
+// "chat.*" actions, targeted with the message id by the buttons and menus of rows.
 pub fn install_actions(chat: &Rc<ChatView>, widget: &impl IsA<gtk::Widget>) {
     let group = gio::SimpleActionGroup::new();
+    let targeted: [(&str, MessageAction); 3] = [
+        ("copy", |chat, id| chat.copy_text(id)),
+        ("edit", |chat, id| chat.start_edit(id)),
+        ("delete", |chat, id| chat.confirm_delete(id)),
+    ];
+    for (name, run) in targeted {
+        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::INT64));
+        let weak = Rc::downgrade(chat);
+        action.connect_activate(move |_, parameter| {
+            if let (Some(chat), Some(id)) = (weak.upgrade(), parameter.and_then(i64::from_variant))
+            {
+                run(&chat, id);
+            }
+        });
+        group.add_action(&action);
+    }
     let reply = gio::SimpleAction::new("reply", Some(glib::VariantTy::INT64));
     let weak = Rc::downgrade(chat);
     reply.connect_activate(move |_, parameter| {

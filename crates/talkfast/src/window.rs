@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use talk_core::{Command, ConnectionState, Event};
+use talk_core::{Command, ConnectionState, Event, ServerFeatures};
 
 use crate::chat::{self, ChatView};
 use crate::i18n::{gettext, gettext_f};
@@ -28,8 +28,9 @@ pub struct Window {
     notifier: Rc<Notifier>,
     dispatch: Dispatch,
     new_chat: RefCell<Option<Rc<NewChatDialog>>>,
-    // From ServerFeatures; allowed until the server says otherwise.
-    can_create_groups: Cell<bool>,
+    // From the ServerFeatures event; defaults until the server answers.
+    features: Cell<ServerFeatures>,
+    mark_unread: gio::SimpleAction,
     // Measurement mode: the startup frame was already reported.
     measured: std::cell::Cell<bool>,
 }
@@ -124,7 +125,8 @@ impl Window {
             notifier,
             dispatch,
             new_chat: RefCell::new(None),
-            can_create_groups: Cell::new(true),
+            features: Cell::new(ServerFeatures::default()),
+            mark_unread: gio::SimpleAction::new("mark-unread", None),
             measured: std::cell::Cell::new(false),
         });
         this.install_actions();
@@ -161,6 +163,22 @@ impl Window {
         });
         self.window.add_action(&new_chat);
 
+        // The chat closes: while it is visible, the read marker would be set again.
+        let weak = Rc::downgrade(self);
+        self.mark_unread.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade()
+                && let Some(token) = window.chat.token()
+            {
+                (window.dispatch)(Command::MarkUnread {
+                    token: token.clone(),
+                });
+                window.chat.close();
+                window.rooms.deselect(&token);
+                window.split.set_show_content(false);
+            }
+        });
+        self.window.add_action(&self.mark_unread);
+
         // Read markers wait until the window is focused again.
         let weak = Rc::downgrade(self);
         self.window.connect_is_active_notify(move |_| {
@@ -177,7 +195,8 @@ impl Window {
         {
             return;
         }
-        let dialog = NewChatDialog::new(self.dispatch.clone(), self.can_create_groups.get());
+        let dialog =
+            NewChatDialog::new(self.dispatch.clone(), self.features.get().can_create_groups);
         // Closed by the user: later answers (e.g. a failed creation) go to a toast.
         let weak = Rc::downgrade(self);
         dialog.dialog.connect_closed(move |_| {
@@ -406,10 +425,12 @@ impl Window {
                     self.notifier.withdraw(app.upcast_ref(), &ids);
                 }
             }
-            Event::ServerFeatures { can_create_groups } => {
-                self.can_create_groups.set(can_create_groups);
+            Event::ServerFeatures(features) => {
+                self.features.set(features);
+                self.chat.set_features(features);
+                self.mark_unread.set_enabled(features.mark_unread);
                 if let Some(dialog) = self.new_chat_dialog() {
-                    dialog.set_can_create_groups(can_create_groups);
+                    dialog.set_can_create_groups(features.can_create_groups);
                 }
             }
             Event::PeopleFound { query, result } => {

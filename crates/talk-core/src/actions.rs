@@ -1,0 +1,133 @@
+// Changes to existing messages and the read marker. Reactions, edits and deletions
+// come back as system messages through the long poll of the open chat, which updates
+// the timeline; only failures are reported here.
+use std::sync::Arc;
+
+use talk_api::ApiError;
+use tokio::sync::mpsc;
+
+use crate::context::Ctx;
+use crate::messages::Event;
+use crate::sync::rooms;
+
+// Changes are sent one after another: two clicks on the same reaction, or a read
+// marker followed by "mark as unread", must reach the server in the order given.
+pub(crate) enum Action {
+    SetReaction {
+        token: String,
+        message_id: i64,
+        emoji: String,
+        add: bool,
+    },
+    Edit {
+        token: String,
+        message_id: i64,
+        text: String,
+    },
+    Delete {
+        token: String,
+        message_id: i64,
+    },
+    MarkRead {
+        token: String,
+        message_id: i64,
+    },
+    MarkUnread {
+        token: String,
+    },
+}
+
+pub(crate) async fn run(ctx: Arc<Ctx>, mut actions: mpsc::UnboundedReceiver<Action>) {
+    while let Some(action) = actions.recv().await {
+        match action {
+            Action::SetReaction {
+                token,
+                message_id,
+                emoji,
+                add,
+            } => set_reaction(&ctx, &token, message_id, &emoji, add).await,
+            Action::Edit {
+                token,
+                message_id,
+                text,
+            } => edit(&ctx, &token, message_id, &text).await,
+            Action::Delete { token, message_id } => {
+                if let Err(error) = ctx.client.delete_message(&token, message_id).await {
+                    fail(&ctx, "Die Nachricht konnte nicht gelöscht werden", error);
+                }
+            }
+            // Failures are retried by the room sync, which pushes local markers.
+            Action::MarkRead { token, message_id } => {
+                if ctx.client.mark_read(&token, message_id).await.is_err() {
+                    ctx.refresh_rooms.notify_one();
+                }
+            }
+            Action::MarkUnread { token } => mark_unread(&ctx, token).await,
+        }
+    }
+}
+
+async fn set_reaction(ctx: &Ctx, token: &str, message_id: i64, emoji: &str, add: bool) {
+    let result = if add {
+        ctx.client.add_reaction(token, message_id, emoji).await
+    } else {
+        ctx.client.remove_reaction(token, message_id, emoji).await
+    };
+    if let Err(error) = result {
+        fail(ctx, "Die Reaktion konnte nicht gespeichert werden", error);
+    }
+}
+
+async fn edit(ctx: &Ctx, token: &str, message_id: i64, text: &str) {
+    let text = text.trim();
+    if text.is_empty() {
+        ctx.emit(Event::Error {
+            message: "Eine Nachricht kann nicht leer sein. Zum Entfernen „Löschen“ verwenden."
+                .to_owned(),
+        });
+        return;
+    }
+    if let Err(error) = ctx.client.edit_message(token, message_id, text).await {
+        fail(ctx, "Die Nachricht konnte nicht bearbeitet werden", error);
+    }
+}
+
+async fn mark_unread(ctx: &Ctx, token: String) {
+    // Before the request: a room sync in between must not push the old marker again.
+    let room = token.clone();
+    if let Err(error) = ctx
+        .store
+        .write(move |db| db.reset_local_read_marker(&room))
+        .await
+    {
+        ctx.emit(Event::Error {
+            message: error.to_string(),
+        });
+        return;
+    }
+    let room = match ctx.client.mark_unread(&token).await {
+        Ok(room) => room,
+        Err(error) => {
+            fail(
+                ctx,
+                "Die Unterhaltung konnte nicht als ungelesen markiert werden",
+                error,
+            );
+            return;
+        }
+    };
+    if let Err(error) = ctx.store.write(move |db| db.upsert_rooms(&[room])).await {
+        ctx.emit(Event::Error {
+            message: error.to_string(),
+        });
+    }
+    rooms::emit_rooms(ctx).await;
+}
+
+fn fail(ctx: &Ctx, what: &str, error: ApiError) {
+    let message = format!("{what}: {error}");
+    if matches!(error, ApiError::Unauthorized) {
+        ctx.handle_error(ApiError::Unauthorized);
+    }
+    ctx.emit(Event::Error { message });
+}

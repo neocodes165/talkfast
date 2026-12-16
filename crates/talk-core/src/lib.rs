@@ -1,3 +1,4 @@
+mod actions;
 mod actor;
 mod backoff;
 mod cache;
@@ -12,5 +13,6 @@ pub use actor::Core;
 pub use config::{CoreConfig, SyncIntervals};
 pub use messages::{
     AccountInfo, Command, ConnectionState, Event, NewChat, NotificationView, PersonView,
+    ServerFeatures,
 };
 pub use view::{MessageView, PendingMessage, Reaction, ReplyPreview, RoomKind, RoomSummary};

@@ -1,5 +1,7 @@
 // Runs against a real Nextcloud with Talk. Start one with `scripts/dev-server.sh up`,
-// then: set -a; . target/dev-server.env; set +a; cargo test -p talk-api --test live -- --ignored
+// then: set -a; . target/dev-server.env; set +a;
+// cargo test -p talk-api --test live -- --ignored --test-threads=1
+// One thread: the tests share the one-to-one conversation of the two test users.
 
 use std::time::Duration;
 
@@ -220,4 +222,53 @@ async fn group_creation_and_people_search_against_real_server() {
     assert!(matches!(error, talk_api::ApiError::NotFound), "{error:?}");
     let seen_by_bob = bob.room(&group.token).await.unwrap();
     assert_eq!(seen_by_bob.display_name, name);
+}
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn reactions_edits_deletions_and_unread_against_real_server() {
+    let env = env();
+    let alice = client(&env.url, &env.alice);
+    let bob = client(&env.url, &env.bob);
+    let token = create_one_to_one(&env).await;
+    let reference = reference_id("aktionen");
+    let sent = alice
+        .send_message(&token, &text("Aktionen", &reference))
+        .await
+        .unwrap()
+        .expect("gesendete Nachricht");
+
+    bob.add_reaction(&token, sent.id, "🎉").await.unwrap();
+    let page = match alice.chat_history(&token, None, 20).await.unwrap() {
+        Fetch::Data(page) => page,
+        Fetch::NotModified => panic!("Verlauf leer"),
+    };
+    let reacted = page.messages.iter().find(|m| m.id == sent.id).unwrap();
+    assert_eq!(reacted.reactions.get("🎉"), Some(&1));
+    bob.remove_reaction(&token, sent.id, "🎉").await.unwrap();
+
+    alice
+        .edit_message(&token, sent.id, "Aktionen bearbeitet")
+        .await
+        .unwrap();
+    alice.delete_message(&token, sent.id).await.unwrap();
+    let error = alice
+        .edit_message(&token, sent.id, "nach dem Löschen")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, talk_api::ApiError::Status { status: 405, .. }),
+        "{error:?}"
+    );
+
+    // Bob reads everything, then marks the conversation as unread again: the server
+    // moves the marker before the newest message (here the deletion notice).
+    let newest = bob.room(&token).await.unwrap().last_message.unwrap().id;
+    bob.mark_read(&token, newest).await.unwrap();
+    let room = bob.mark_unread(&token).await.unwrap();
+    assert!(
+        room.last_read_message < newest,
+        "{} < {newest}",
+        room.last_read_message
+    );
 }

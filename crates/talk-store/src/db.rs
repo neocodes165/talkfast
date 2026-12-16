@@ -221,6 +221,15 @@ impl Db {
         Ok(())
     }
 
+    // Before "mark as unread": the local marker must not push the old position again.
+    // The server's marker (part of the room data) counts from then on.
+    pub fn reset_local_read_marker(&self, token: &str) -> Result<()> {
+        self.conn
+            .prepare_cached("UPDATE room SET local_read_marker = 0 WHERE token = ?1")?
+            .execute([token])?;
+        Ok(())
+    }
+
     // Inserts or updates (edits, deletions, reactions) messages of a cached room.
     // Outbox entries whose reference id arrived from the server are done.
     pub fn store_messages(&self, token: &str, messages: &[Message]) -> Result<()> {

@@ -52,6 +52,26 @@ pub enum Command {
         token: String,
         message_id: i64,
     },
+    // Results arrive as TimelineUpdated through the open chat; failures as Error.
+    SetReaction {
+        token: String,
+        message_id: i64,
+        emoji: String,
+        add: bool,
+    },
+    EditMessage {
+        token: String,
+        message_id: i64,
+        text: String,
+    },
+    DeleteMessage {
+        token: String,
+        message_id: i64,
+    },
+    // Moves the read marker back on the server (capability `chat-unread`).
+    MarkUnread {
+        token: String,
+    },
     // Answered with PeopleFound for this query.
     SearchPeople {
         query: String,
@@ -59,6 +79,32 @@ pub enum Command {
     },
     // Answered with ChatCreated or ChatCreationFailed.
     CreateChat(NewChat),
+}
+
+// What the server allows, from its capabilities. Defaults for servers that do not
+// report a value: the server decides and reports an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerFeatures {
+    // False: only one-to-one conversations may be started.
+    pub can_create_groups: bool,
+    pub reactions: bool,
+    // Own messages, up to 24 hours old (spreed docs/chat.md).
+    pub edit_messages: bool,
+    // Without it, own messages can only be deleted for 6 hours (spreed docs/chat.md).
+    pub delete_messages_unlimited: bool,
+    pub mark_unread: bool,
+}
+
+impl Default for ServerFeatures {
+    fn default() -> Self {
+        Self {
+            can_create_groups: true,
+            reactions: true,
+            edit_messages: true,
+            delete_messages_unlimited: false,
+            mark_unread: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,10 +200,8 @@ pub enum Event {
     Notifications(Vec<NotificationView>),
     // Server-side notification ids that were read or removed elsewhere.
     NotificationsWithdrawn(Vec<i64>),
-    // Sent after login; false: the server only allows one-to-one conversations.
-    ServerFeatures {
-        can_create_groups: bool,
-    },
+    // Sent after login.
+    ServerFeatures(ServerFeatures),
     // `query` as sent, so answers to older searches can be dropped.
     PeopleFound {
         query: String,

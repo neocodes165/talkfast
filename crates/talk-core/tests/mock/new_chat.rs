@@ -187,7 +187,7 @@ async fn server_without_group_creation_is_reported() {
     let dir = tempfile::tempdir().unwrap();
     let client = login(&server, dir.path());
     let allowed = wait_for(&client, "ServerFeatures", |e| match e {
-        Event::ServerFeatures { can_create_groups } => Some(*can_create_groups),
+        Event::ServerFeatures(features) => Some(features.can_create_groups),
         _ => None,
     });
     assert!(!allowed);

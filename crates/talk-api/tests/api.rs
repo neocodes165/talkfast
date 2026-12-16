@@ -710,3 +710,50 @@ async fn people_search_asks_for_users_and_optionally_groups() {
         "{query}"
     );
 }
+
+#[tokio::test]
+async fn reactions_edits_deletions_and_unread_use_the_documented_requests() {
+    let server = MockServer::start().await;
+    let reaction = "/ocs/v2.php/apps/spreed/api/v1/reaction/abc123/42";
+    Mock::given(method("POST"))
+        .and(path(reaction))
+        .and(body_json(json!({"reaction": "👍"})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(ocs(json!({"👍": []}))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(reaction))
+        .and(query_param("reaction", "👍"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({}))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v1/chat/abc123/42"))
+        .and(body_json(json!({"message": "neu"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(message(43, ""))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v1/chat/abc123/42"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(message(44, ""))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v1/chat/abc123/read"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(ocs(room("abc123", message(42, "x")))),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    client.add_reaction("abc123", 42, "👍").await.unwrap();
+    client.remove_reaction("abc123", 42, "👍").await.unwrap();
+    client.edit_message("abc123", 42, "neu").await.unwrap();
+    client.delete_message("abc123", 42).await.unwrap();
+    assert_eq!(client.mark_unread("abc123").await.unwrap().token, "abc123");
+}

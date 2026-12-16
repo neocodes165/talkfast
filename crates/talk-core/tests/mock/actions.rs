@@ -1,0 +1,151 @@
+use std::time::Duration;
+
+use serde_json::json;
+use talk_core::{Command, Event};
+use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::{Mock, ResponseTemplate};
+
+use crate::common::{TOKEN, message, ocs, server, start, wait_for};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reaction_change_goes_to_the_server() {
+    let server = server().await;
+    let route = format!("/ocs/v2.php/apps/spreed/api/v1/reaction/{TOKEN}/1");
+    Mock::given(method("POST"))
+        .and(path(route.clone()))
+        .and(body_json(json!({"reaction": "🎉"})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(ocs(json!({}))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(route))
+        .and(query_param("reaction", "🎉"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({}))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    for add in [true, false] {
+        client.core.send(Command::SetReaction {
+            token: TOKEN.into(),
+            message_id: 1,
+            emoji: "🎉".into(),
+            add,
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(800)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_edit_is_reported() {
+    let server = server().await;
+    Mock::given(method("PUT"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{TOKEN}/1"
+        )))
+        .respond_with(ResponseTemplate::new(405).set_body_json(ocs(json!([]))))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::EditMessage {
+        token: TOKEN.into(),
+        message_id: 1,
+        text: "neu".into(),
+    });
+    let message = wait_for(&client, "Fehler beim Bearbeiten", |e| match e {
+        Event::Error { message } => Some(message.clone()),
+        _ => None,
+    });
+    assert!(message.contains("bearbeitet"), "{message}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn marking_unread_is_not_undone_by_the_local_read_marker() {
+    let server = server().await;
+    // Only the explicit MarkRead below may set the marker on the server.
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{TOKEN}/read"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({}))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{TOKEN}/read"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({
+            "id": 1, "token": TOKEN, "type": 2, "name": "r", "displayName": "Raum",
+            "lastActivity": 1, "lastMessage": message(1, "Start", ""), "status": null,
+            "statusMessage": null, "actorType": "users", "actorId": "alice",
+            "unreadMessages": 1, "lastReadMessage": 0
+        }))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::MarkRead {
+        token: TOKEN.into(),
+        message_id: 1,
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    client.core.send(Command::MarkUnread {
+        token: TOKEN.into(),
+    });
+    wait_for(&client, "Raum als ungelesen", |e| match e {
+        Event::Rooms(rooms) if rooms.iter().any(|r| r.token == TOKEN && r.unread > 0) => Some(()),
+        _ => None,
+    });
+    // One room delta interval: the sync must not push the old local marker again.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_reaction_toggles_reach_the_server_in_order() {
+    let server = server().await;
+    let route = format!("/ocs/v2.php/apps/spreed/api/v1/reaction/{TOKEN}/1");
+    Mock::given(method("POST"))
+        .and(path(route.clone()))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_json(ocs(json!({})))
+                .set_delay(Duration::from_millis(400)),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(route.clone()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({}))))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    for add in [true, false] {
+        client.core.send(Command::SetReaction {
+            token: TOKEN.into(),
+            message_id: 1,
+            emoji: "🎉".into(),
+            add,
+        });
+    }
+    let seen = || async {
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|r| r.url.path() == route)
+            .map(|r| r.method.to_string())
+            .collect::<Vec<_>>()
+    };
+    // While the add is unanswered, the removal must not be on its way yet.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(seen().await, ["POST"]);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(seen().await, ["POST", "DELETE"]);
+}

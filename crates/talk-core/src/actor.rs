@@ -7,6 +7,7 @@ use talk_auth::{Account, AuthError, CredentialStore};
 use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::actions::{self, Action};
 use crate::cache;
 use crate::config::CoreConfig;
 use crate::context::{Ctx, Internal, Sink};
@@ -77,8 +78,17 @@ struct Session {
     ctx: Arc<Ctx>,
     tasks: Vec<JoinHandle<()>>,
     chat: Option<JoinHandle<()>>,
-    // Short-lived requests (older messages, read markers) of this session.
+    // Short-lived requests (older messages, searches) of this session.
     requests: JoinSet<()>,
+    // Message changes and read markers, sent in order by actions::run.
+    actions: mpsc::UnboundedSender<Action>,
+}
+
+impl Session {
+    fn queue(&self, action: Action) {
+        // Fails only once the session is being stopped; the action is moot then.
+        let _session_ended = self.actions.send(action);
+    }
 }
 
 struct Actor<S> {
@@ -208,11 +218,15 @@ impl<S: CredentialStore + 'static> Actor<S> {
         ];
         let mut requests = JoinSet::new();
         requests.spawn(new_chat::server_features(ctx.clone()));
+        let (actions, queued) = mpsc::unbounded_channel();
+        let mut tasks = tasks;
+        tasks.push(tokio::spawn(actions::run(ctx.clone(), queued)));
         self.session = Some(Session {
             ctx,
             tasks,
             chat: None,
             requests,
+            actions,
         });
     }
 
@@ -369,12 +383,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                     return;
                 }
                 rooms::emit_rooms(&ctx).await;
-                // Failures are retried by the room sync, which pushes local markers.
-                session.requests.spawn(async move {
-                    if ctx.client.mark_read(&token, message_id).await.is_err() {
-                        ctx.refresh_rooms.notify_one();
-                    }
-                });
+                session.queue(Action::MarkRead { token, message_id });
             }
             Command::SearchPeople {
                 query,
@@ -384,6 +393,30 @@ impl<S: CredentialStore + 'static> Actor<S> {
                     .requests
                     .spawn(new_chat::search(ctx, query, include_groups));
             }
+            Command::SetReaction {
+                token,
+                message_id,
+                emoji,
+                add,
+            } => session.queue(Action::SetReaction {
+                token,
+                message_id,
+                emoji,
+                add,
+            }),
+            Command::EditMessage {
+                token,
+                message_id,
+                text,
+            } => session.queue(Action::Edit {
+                token,
+                message_id,
+                text,
+            }),
+            Command::DeleteMessage { token, message_id } => {
+                session.queue(Action::Delete { token, message_id });
+            }
+            Command::MarkUnread { token } => session.queue(Action::MarkUnread { token }),
             Command::CreateChat(chat) => {
                 session.requests.spawn(new_chat::create(ctx, chat));
             }

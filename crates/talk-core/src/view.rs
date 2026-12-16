@@ -53,6 +53,9 @@ pub struct MessageView {
     pub system: bool,
     pub deleted: bool,
     pub edited: bool,
+    // False when the text contains mentions, files or other rich objects: `text` shows
+    // them resolved, and saving it would turn them into plain text.
+    pub text_editable: bool,
     pub reply_to: Option<ReplyPreview>,
     pub reactions: Vec<Reaction>,
 }
@@ -147,6 +150,7 @@ pub(crate) fn message_view(message: &Message, own_id: &str) -> MessageView {
         system: !message.system_message.is_empty(),
         deleted: message.is_deleted(),
         edited: message.last_edit_timestamp.is_some(),
+        text_editable: message.message_parameters.is_empty(),
         reply_to: message.parent.as_ref().map(|parent| match parent {
             Parent::Message(parent) => ReplyPreview {
                 id: parent.id,

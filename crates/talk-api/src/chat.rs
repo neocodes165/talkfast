@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::client::{Fetch, REQUEST_TIMEOUT, TalkClient, decode_ocs, header_i64};
 use crate::rooms::encode;
-use crate::types::Message;
+use crate::types::{Message, Room};
 use crate::{ApiError, Result};
 
 const CHAT: &str = "ocs/v2.php/apps/spreed/api/v1/chat";
@@ -40,6 +40,23 @@ pub struct OutgoingMessage {
 #[serde(rename_all = "camelCase")]
 struct ReadMarker {
     last_read_message: i64,
+}
+
+#[derive(Serialize)]
+struct ReactionBody<'a> {
+    reaction: &'a str,
+}
+
+#[derive(Serialize)]
+struct EditBody<'a> {
+    message: &'a str,
+}
+
+fn reaction_path(token: &str, message_id: i64) -> String {
+    format!(
+        "ocs/v2.php/apps/spreed/api/v1/reaction/{}/{message_id}",
+        encode(token)
+    )
 }
 
 fn chat_path(token: &str) -> String {
@@ -131,6 +148,48 @@ impl TalkClient {
                 .map(Some)
                 .map_err(|e| ApiError::Decode(e.to_string())),
         }
+    }
+
+    // Reactions, edits and deletions also post a system message whose parent is the
+    // changed message; the long poll of the open chat delivers it (verified on Talk 25).
+    pub async fn add_reaction(&self, token: &str, message_id: i64, emoji: &str) -> Result<()> {
+        let path = reaction_path(token, message_id);
+        let request = self
+            .ocs(Method::POST, &path)?
+            .json(&ReactionBody { reaction: emoji });
+        Self::send(request).await?;
+        Ok(())
+    }
+
+    pub async fn remove_reaction(&self, token: &str, message_id: i64, emoji: &str) -> Result<()> {
+        let path = reaction_path(token, message_id);
+        let request = self
+            .ocs(Method::DELETE, &path)?
+            .query(&[("reaction", emoji)]);
+        Self::send(request).await?;
+        Ok(())
+    }
+
+    // Capability `edit-messages`; the server refuses deleted messages (405).
+    pub async fn edit_message(&self, token: &str, message_id: i64, text: &str) -> Result<()> {
+        let path = format!("{}/{message_id}", chat_path(token));
+        let request = self
+            .ocs(Method::PUT, &path)?
+            .json(&EditBody { message: text });
+        Self::send(request).await?;
+        Ok(())
+    }
+
+    pub async fn delete_message(&self, token: &str, message_id: i64) -> Result<()> {
+        let path = format!("{}/{message_id}", chat_path(token));
+        Self::send(self.ocs(Method::DELETE, &path)?).await?;
+        Ok(())
+    }
+
+    // Capability `chat-unread`: moves the read marker back; returns the updated room.
+    pub async fn mark_unread(&self, token: &str) -> Result<Room> {
+        let path = format!("{}/read", chat_path(token));
+        decode_ocs(Self::send(self.ocs(Method::DELETE, &path)?).await?).await
     }
 
     pub async fn mark_read(&self, token: &str, last_read_message: i64) -> Result<()> {

@@ -304,6 +304,21 @@ impl RoomList {
         }
     }
 
+    // The conversation was closed (e.g. marked as unread); focus goes to its row in
+    // the list, which stays unselected.
+    pub fn deselect(&self, token: &str) {
+        *self.active.borrow_mut() = None;
+        self.selection.set_selected(gtk::INVALID_LIST_POSITION);
+        let position = self.current.borrow().iter().position(|r| r.token == token);
+        match position {
+            Some(position) => {
+                self.list
+                    .scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
+            }
+            None => self.focus(),
+        }
+    }
+
     // Alt+Up/Down: opens the previous or next conversation.
     pub fn activate_relative(&self, delta: i32) {
         let count = self.store.n_items() as i32;

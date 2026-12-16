@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 10:28+0100\n"
+"POT-Creation-Date: 2026-12-16 11:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,114 +18,193 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/chat.rs:49
+#: src/chat.rs:53
 msgid "Reply to a deleted message"
 msgstr ""
 
-#: src/chat.rs:52
+#: src/chat.rs:56
 #, rust-format
 msgid "Reply to {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:58
+#: src/chat.rs:62
 msgid "Message deleted"
 msgstr ""
 
-#: src/chat.rs:64 src/chat.rs:104
+#: src/chat.rs:67 src/chat.rs:96
 msgid "edited"
 msgstr ""
 
-#: src/chat.rs:81
+#: src/chat.rs:73
 #, rust-format
 msgid "{author} at {time}: {text}"
 msgstr ""
 
-#: src/chat.rs:93
+#: src/chat.rs:85
 #, rust-format
 msgid "{emoji} from {count} person"
 msgid_plural "{emoji} from {count} people"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:163
+#: src/chat.rs:159
 msgid "Messages"
 msgstr ""
 
-#: src/chat.rs:165
+#: src/chat.rs:161
 msgid "Press Enter on a message to reply to it."
 msgstr ""
 
-#: src/chat.rs:183
+#: src/chat.rs:179
 msgid "Messages not yet sent"
 msgstr ""
 
-#: src/chat.rs:193
+#: src/chat.rs:189 src/chat.rs:578
 msgid "Cancel reply"
 msgstr ""
 
-#: src/chat.rs:216
+#: src/chat.rs:212
 msgid "No conversation selected"
 msgstr ""
 
-#: src/chat.rs:217
+#: src/chat.rs:213
 msgid "Choose a conversation from the list."
 msgstr ""
 
-#: src/chat.rs:228 src/chat.rs:383
+#: src/chat.rs:221
+msgid "Mark as unread"
+msgstr ""
+
+#: src/chat.rs:225
+msgid "Conversation menu"
+msgstr ""
+
+#: src/chat.rs:234 src/chat.rs:406
 msgid "Conversation"
 msgstr ""
 
-#: src/chat.rs:516
+#: src/chat.rs:541
 msgid "Not sent"
 msgstr ""
 
-#: src/chat.rs:518
+#: src/chat.rs:543
 msgid "Sending…"
 msgstr ""
 
-#: src/chat.rs:528
+#: src/chat.rs:553
 msgid "Retry"
 msgstr ""
 
-#: src/chat.rs:532
+#: src/chat.rs:557
 msgid "Discard"
 msgstr ""
 
-#: src/chat.rs:552
+#: src/chat.rs:583
 #, rust-format
 msgid "Replying to {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:669
+#: src/chat.rs:672 src/chat.rs:888
+msgid "Reply"
+msgstr ""
+
+#: src/chat.rs:674
+msgid "Add reaction…"
+msgstr ""
+
+#: src/chat.rs:676
+msgid "Copy text"
+msgstr ""
+
+#: src/chat.rs:679
+msgid "Edit"
+msgstr ""
+
+#: src/chat.rs:682
+msgid "Delete…"
+msgstr ""
+
+#: src/chat.rs:702
+msgid "Message text copied"
+msgstr ""
+
+#: src/chat.rs:718
+msgid "Editing message. Enter saves, Escape cancels."
+msgstr ""
+
+#: src/chat.rs:721
+msgid "Cancel editing"
+msgstr ""
+
+#: src/chat.rs:748
+msgid "Delete message?"
+msgstr ""
+
+#: src/chat.rs:750
+msgid "The message is deleted for everyone in the conversation."
+msgstr ""
+
+#: src/chat.rs:753 src/login.rs:110 src/window.rs:231
+msgid "Cancel"
+msgstr ""
+
+#: src/chat.rs:754
+msgid "Delete"
+msgstr ""
+
+#: src/chat.rs:856
 #, rust-format
 msgid "New message from {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:675
+#: src/chat.rs:862
 #, rust-format
 msgid "{count} new message"
 msgid_plural "{count} new messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:698
-msgid "Reply"
+#: src/chat.rs:894
+msgid "More actions"
 msgstr ""
 
-#: src/chat.rs:761
+#: src/chat.rs:919
+msgid "Reactions"
+msgstr ""
+
+#: src/chat.rs:980
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
 
-#: src/chat.rs:780
+#: src/chat.rs:987
+#, rust-format
+msgid "More actions for the message from {author}"
+msgstr ""
+
+#: src/chat.rs:1039
+#, rust-format
+msgid "{emoji} from {count} person including you, press to remove yours"
+msgid_plural "{emoji} from {count} people including you, press to remove yours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/chat.rs:1046
+#, rust-format
+msgid "{emoji} from {count} person, press to add yours"
+msgid_plural "{emoji} from {count} people, press to add yours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/chat.rs:1097
 msgid "Message"
 msgstr ""
 
-#: src/chat.rs:794
+#: src/chat.rs:1111
 msgid "Enter sends, Shift+Enter starts a new line."
 msgstr ""
 
-#: src/chat.rs:805
+#: src/chat.rs:1122
 msgid "Send"
 msgstr ""
 
@@ -175,10 +254,6 @@ msgstr ""
 
 #: src/login.rs:107
 msgid "Open sign-in page again"
-msgstr ""
-
-#: src/login.rs:110 src/window.rs:212
-msgid "Cancel"
 msgstr ""
 
 #: src/login.rs:170
@@ -241,7 +316,7 @@ msgstr ""
 msgid "Creating conversation"
 msgstr ""
 
-#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:40
+#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:41
 msgid "New Chat"
 msgstr ""
 
@@ -317,56 +392,56 @@ msgstr ""
 msgid "New Chat (Ctrl+N)"
 msgstr ""
 
-#: src/rooms.rs:341
+#: src/rooms.rs:356
 msgid "Direct conversation"
 msgstr ""
 
-#: src/rooms.rs:342
+#: src/rooms.rs:357
 msgid "Group conversation"
 msgstr ""
 
-#: src/rooms.rs:343
+#: src/rooms.rs:358
 msgid "Public conversation"
 msgstr ""
 
-#: src/rooms.rs:344
+#: src/rooms.rs:359
 msgid "Note to self"
 msgstr ""
 
-#: src/rooms.rs:352
+#: src/rooms.rs:367
 #, rust-format
 msgid "{kind} · read only"
 msgstr ""
 
-#: src/window.rs:41 src/window.rs:213
+#: src/window.rs:42 src/window.rs:232
 msgid "Log out"
 msgstr ""
 
-#: src/window.rs:42
+#: src/window.rs:43
 msgid "Quit"
 msgstr ""
 
-#: src/window.rs:74
+#: src/window.rs:75
 msgid ""
 "No connection to the server. Saved messages are shown; new messages are sent "
 "once the connection is back."
 msgstr ""
 
-#: src/window.rs:83
+#: src/window.rs:84
 msgid "No keyring available"
 msgstr ""
 
-#: src/window.rs:207
+#: src/window.rs:226
 msgid "Log out?"
 msgstr ""
 
-#: src/window.rs:209
+#: src/window.rs:228
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
 msgstr ""
 
-#: src/window.rs:337
+#: src/window.rs:356
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -376,7 +451,7 @@ msgid ""
 "Details: {details}"
 msgstr ""
 
-#: src/window.rs:429
+#: src/window.rs:450
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr ""
