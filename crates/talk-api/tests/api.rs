@@ -601,3 +601,26 @@ async fn login_poll_keeps_sub_path_when_endpoint_lacks_it() {
     let start = client.start_login_flow().await.unwrap();
     assert!(client.poll_login_flow(&start.poll).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn check_login_uses_an_endpoint_that_needs_a_login() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/cloud/user"))
+        .and(header("OCS-APIRequest", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({"id": "alice"}))))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/cloud/user"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    assert!(client.check_login().await.is_ok());
+    assert!(matches!(
+        client.check_login().await,
+        Err(ApiError::Unauthorized)
+    ));
+}

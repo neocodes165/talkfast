@@ -5,7 +5,7 @@ use talk_api::{ApiError, Fetch, Message, OutgoingMessage};
 use talk_store::OutboxState;
 
 use crate::backoff::Backoff;
-use crate::context::{Ctx, Flow};
+use crate::context::Ctx;
 use crate::messages::Event;
 use crate::sync::chat::emit_outbox;
 use crate::view::timeline;
@@ -36,8 +36,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
     let mut sent = HashSet::new();
     loop {
         match send_pending(&ctx, &mut sent).await {
-            Some(Flow::Stop) => return,
-            Some(Flow::Retry) => {
+            Some(Retry) => {
                 tokio::select! {
                     () = tokio::time::sleep(backoff.next()) => {}
                     () = ctx.outbox_wake.notified() => {}
@@ -51,15 +50,18 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
     }
 }
 
+// Something failed; the caller waits with backoff before the next pass.
+struct Retry;
+
 // None when the queue is empty or only holds failed entries.
-async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
+async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Retry> {
     let entries = match ctx.store.read(|db| db.outbox(None)).await {
         Ok(entries) => entries,
         Err(error) => {
             ctx.emit(Event::Error {
                 message: error.to_string(),
             });
-            return Some(Flow::Retry);
+            return Some(Retry);
         }
     };
     let mut retained = HashSet::new();
@@ -73,7 +75,13 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
         .into_iter()
         .filter(|e| e.state == OutboxState::Pending && !sent.contains(&e.reference_id))
         .collect();
+    // Rooms whose endpoint answered 401 in this pass. Later entries of such a room wait,
+    // so its messages keep their order; other rooms are still sent.
+    let mut blocked = HashSet::new();
     for entry in pending {
+        if blocked.contains(&entry.room_token) {
+            continue;
+        }
         let token = entry.room_token.clone();
         let local_id = entry.local_id;
         let reference_id = entry.reference_id.clone();
@@ -81,7 +89,7 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
             .await
             .is_err()
         {
-            return Some(Flow::Retry);
+            return Some(Retry);
         }
         emit_outbox(ctx, &token).await;
         let result = match delivered_earlier(ctx, &token, &entry.reference_id, entry.attempts).await
@@ -137,11 +145,13 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
             Err(error) if error.is_transient() => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Pending).await;
                 emit_outbox(ctx, &token).await;
-                return Some(ctx.handle_error(error));
+                ctx.handle_error(error);
+                return Some(Retry);
             }
             Err(ApiError::Unauthorized) => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Pending).await;
-                return Some(ctx.handle_error(ApiError::Unauthorized));
+                ctx.handle_error(ApiError::Unauthorized);
+                blocked.insert(token.clone());
             }
             Err(error) => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Failed).await;
@@ -152,7 +162,7 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Flow> {
         }
         emit_outbox(ctx, &token).await;
     }
-    None
+    (!blocked.is_empty()).then_some(Retry)
 }
 
 // A failed attempt may still have reached the server (timeout after the request was

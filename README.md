@@ -32,6 +32,15 @@ LANGUAGE=en cargo run -p talkfast               # Englisch erzwingen
 
 Voraussetzungen: GTK ≥ 4.14, libadwaita ≥ 1.5, gettext (`msgfmt`) zum Bauen, ein Secret-Service-Schlüsselbund (z. B. GNOME Keyring oder KWallet). Die App speichert ihren Cache unter `$XDG_DATA_HOME/talkfast`. Die App-ID `org.example.TalkFast` ist ein Platzhalter, bis die endgültige ID feststeht.
 
+### Protokoll
+
+Die App schreibt Warnungen und fehlgeschlagene Anfragen (Methode, Pfad ohne Raum-Token, HTTP-Status; keine Query, Header oder Inhalte) nach stderr. Aus dem Startmenü oder per D-Bus gestartet, landen sie im Journal:
+
+```sh
+journalctl --user -t talkfast -e
+TALKFAST_LOG=debug target/release/talkfast   # zusätzlich erfolgreiche Anfragen
+```
+
 ### Performance messen
 
 ```sh

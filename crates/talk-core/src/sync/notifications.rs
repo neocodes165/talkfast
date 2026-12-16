@@ -49,9 +49,13 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
                 apply(&ctx, &notifications, dnd, &mut seen, &mut current).await;
                 ctx.intervals.notifications
             }
-            // Rooms and chat report authentication and connection state; a failing
-            // notifications endpoint must not mark a working chat as offline.
-            Err(ApiError::Unauthorized) => return,
+            // Rooms and chat report the connection state; a failing notifications
+            // endpoint must not mark a working chat as offline. A 401 starts the login
+            // check, which ends the session if the app password is gone.
+            Err(ApiError::Unauthorized) => {
+                ctx.handle_error(ApiError::Unauthorized);
+                backoff.next()
+            }
             Err(error) if error.is_transient() => backoff.next(),
             Err(error) => {
                 ctx.report_once(error.to_string());

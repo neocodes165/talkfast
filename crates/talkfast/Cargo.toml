@@ -12,6 +12,8 @@ gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
 talk-api = { path = "../talk-api" }
 talk-auth = { path = "../talk-auth" }
 talk-core = { path = "../talk-core" }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

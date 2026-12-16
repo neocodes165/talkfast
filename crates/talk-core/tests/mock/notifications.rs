@@ -70,7 +70,7 @@ async fn started(feed: &Feed, dir: &std::path::Path) -> (wiremock::MockServer, C
     Mock::given(method("GET"))
         .and(path("/ocs/v2.php/apps/notifications/api/v2/notifications"))
         .respond_with(feed.clone())
-        .with_priority(1)
+        .with_priority(2)
         .mount(&server)
         .await;
     let client = start(&server, dir);
@@ -164,4 +164,27 @@ async fn missing_notifications_app_is_not_an_error() {
             Err(_) => break,
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notifications_continue_after_a_401() {
+    let feed = Feed::default();
+    feed.set(&[5], false);
+    let dir = tempfile::tempdir().unwrap();
+    let (server, client) = started(&feed, dir.path()).await;
+    feed.wait_for_poll();
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/apps/notifications/api/v2/notifications"))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(1)
+        .up_to_n_times(2)
+        .expect(2)
+        .mount(&server)
+        .await;
+    feed.set(&[5, 6], false);
+    let shown = wait_for(&client, "Benachrichtigung nach 401", |e| match e {
+        Event::Notifications(items) => Some(items.clone()),
+        _ => None,
+    });
+    assert_eq!(shown[0].id, 6);
 }

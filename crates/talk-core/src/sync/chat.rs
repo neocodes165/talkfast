@@ -4,7 +4,7 @@ use talk_api::{ApiError, Fetch, Message, Parent};
 use talk_store::{HistoryWindow, Result as StoreResult, StoreError};
 
 use crate::backoff::Backoff;
-use crate::context::{Ctx, Flow};
+use crate::context::Ctx;
 use crate::messages::{ConnectionState, Event};
 use crate::view::{is_update_notice, message_view, pending, timeline};
 
@@ -120,14 +120,13 @@ impl From<StoreError> for SyncError {
     }
 }
 
-fn handle(ctx: &Ctx, error: SyncError) -> Flow {
+fn handle(ctx: &Ctx, error: SyncError) {
     match error {
         SyncError::Api(error) => ctx.handle_error(error),
         SyncError::Store(error) => {
             ctx.emit(Event::Error {
                 message: error.to_string(),
             });
-            Flow::Retry
         }
     }
 }
@@ -243,10 +242,8 @@ pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
         {
             return;
         }
-        match handle(&ctx, error) {
-            Flow::Stop => return,
-            Flow::Retry => tokio::time::sleep(backoff.next()).await,
-        }
+        handle(&ctx, error);
+        tokio::time::sleep(backoff.next()).await;
     }
     backoff.reset();
     emit_outbox(&ctx, &token).await;
@@ -257,10 +254,10 @@ pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
         match catch_up(&ctx, &token, window).await {
             Ok(after) => break after,
             Err(SyncError::Api(error)) if room_gone(&ctx, &error) => return,
-            Err(error) => match handle(&ctx, error) {
-                Flow::Stop => return,
-                Flow::Retry => tokio::time::sleep(backoff.next()).await,
-            },
+            Err(error) => {
+                handle(&ctx, error);
+                tokio::time::sleep(backoff.next()).await;
+            }
         }
     };
     backoff.reset();
@@ -282,10 +279,10 @@ pub(crate) async fn run(ctx: Arc<Ctx>, token: String) {
                 backoff.reset();
             }
             Err(error) if room_gone(&ctx, &error) => return,
-            Err(error) => match ctx.handle_error(error) {
-                Flow::Stop => return,
-                Flow::Retry => tokio::time::sleep(backoff.next()).await,
-            },
+            Err(error) => {
+                ctx.handle_error(error);
+                tokio::time::sleep(backoff.next()).await;
+            }
         }
     }
 }
@@ -342,7 +339,7 @@ async fn load_older_page(ctx: &Arc<Ctx>, token: String, before: i64) -> bool {
     {
         Ok(page) => page,
         Err(error) => {
-            let _flow = ctx.handle_error(error);
+            ctx.handle_error(error);
             return false;
         }
     };

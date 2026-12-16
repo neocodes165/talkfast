@@ -168,6 +168,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
         {
             Ok(store) => store,
             Err(message) => {
+                tracing::warn!(%message, "Cache konnte nicht geöffnet werden");
                 self.emit(Event::Error { message });
                 self.emit(Event::LoginRequired { reason: None });
                 return;
@@ -189,6 +190,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             own_id,
             self.generation,
         ));
+        tracing::info!(server = %account.server.host_str().unwrap_or_default(), "Sitzung gestartet");
         self.emit(Event::LoggedIn {
             account: AccountInfo {
                 server: account.server,
@@ -436,10 +438,24 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 let session = *session;
                 self.start_session(session.account, session.client).await;
             }
+            // Reported through report_once: a room that keeps answering 401 shows the
+            // message once until a request succeeds, and never after the session ended.
+            Internal::LoginStillValid { generation } => {
+                if let Some(session) = &self.session
+                    && session.ctx.generation == generation
+                {
+                    session.ctx.report_once(
+                        "Der Server hat eine Anfrage ohne Berechtigung abgelehnt. \
+                         Die Anmeldung ist weiterhin gültig."
+                            .to_owned(),
+                    );
+                }
+            }
             Internal::AuthLost { generation } => {
                 if self.session.as_ref().map(|s| s.ctx.generation) != Some(generation) {
                     return;
                 }
+                tracing::warn!("Anmeldung ungültig, gespeichertes App-Passwort wird gelöscht");
                 self.stop_session().await;
                 if let Err(error) = self.credentials.delete().await {
                     self.emit(Event::Error {

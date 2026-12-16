@@ -12,6 +12,8 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "ansi"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
 url = { version = "2.5.9", features = ["serde"] }
 wiremock = "0.6.5"

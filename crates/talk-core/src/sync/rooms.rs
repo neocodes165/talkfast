@@ -5,7 +5,7 @@ use talk_api::RoomList;
 use tokio::time::Instant;
 
 use crate::backoff::Backoff;
-use crate::context::{Ctx, Flow};
+use crate::context::Ctx;
 use crate::messages::{ConnectionState, Event};
 use crate::view::room_summary;
 
@@ -47,10 +47,10 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
                 backoff.reset();
                 ctx.intervals.room_delta
             }
-            Err(error) => match ctx.handle_error(error) {
-                Flow::Stop => return,
-                Flow::Retry => backoff.next(),
-            },
+            Err(error) => {
+                ctx.handle_error(error);
+                backoff.next()
+            }
         };
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
@@ -111,9 +111,7 @@ async fn push_read_markers(ctx: &Ctx, pushed: &mut HashMap<String, i64>) {
                 pushed.insert(token.clone(), cached.local_read_marker);
             }
             Err(error) => {
-                if matches!(ctx.handle_error(error), Flow::Stop) {
-                    return;
-                }
+                ctx.handle_error(error);
             }
         }
     }

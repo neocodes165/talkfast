@@ -9,6 +9,7 @@ talk-api = { path = "../talk-api" }
 talk-auth = { path = "../talk-auth" }
 talk-store = { path = "../talk-store" }
 tokio = { workspace = true, features = ["sync", "macros"] }
+tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]

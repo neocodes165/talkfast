@@ -119,6 +119,23 @@ impl Http {
     }
 }
 
+// Room tokens give access to public conversations and must not end up in logs.
+pub(crate) fn redacted_path(path: &str) -> String {
+    let mut previous = "";
+    path.split('/')
+        .map(|segment| {
+            let token_follows = matches!(previous, "chat" | "room" | "reaction");
+            previous = segment;
+            if token_follows && !segment.is_empty() {
+                "{token}"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn is_loopback(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Domain(domain)) => domain == "localhost",
@@ -264,13 +281,35 @@ impl TalkClient {
             .header(ACCEPT, "application/json"))
     }
 
+    // Failed requests are logged with method, path and status only: the query, headers
+    // and bodies can hold message texts or credentials.
     pub(crate) async fn send(request: RequestBuilder) -> Result<Response> {
-        let response = request.send().await?;
+        let (client, request) = request.build_split();
+        let request = request?;
+        let method = request.method().clone();
+        let path = redacted_path(request.url().path());
+        let response = match client.execute(request).await {
+            Ok(response) => response,
+            Err(error) => {
+                let error = error.without_url();
+                tracing::warn!(%method, %path, %error, "Anfrage fehlgeschlagen");
+                return Err(error.into());
+            }
+        };
         let status = response.status();
         if status.is_success() || status == StatusCode::NOT_MODIFIED {
+            tracing::debug!(%method, %path, status = status.as_u16(), "Anfrage beantwortet");
             return Ok(response);
         }
+        tracing::warn!(%method, %path, status = status.as_u16(), "Server lehnt Anfrage ab");
         Err(error_for(response).await)
+    }
+
+    // Checks the stored credentials with an endpoint that needs a login. Used to tell a
+    // revoked app password from a single endpoint that answers 401.
+    pub async fn check_login(&self) -> Result<()> {
+        Self::send(self.ocs(Method::GET, "ocs/v2.php/cloud/user")?).await?;
+        Ok(())
     }
 
     pub async fn capabilities(&self) -> Result<Capabilities> {
@@ -283,5 +322,34 @@ impl TalkClient {
     pub async fn delete_app_password(&self) -> Result<()> {
         Self::send(self.ocs(Method::DELETE, "ocs/v2.php/core/apppassword")?).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redacted_path;
+
+    #[test]
+    fn room_tokens_are_removed_from_logged_paths() {
+        assert_eq!(
+            redacted_path("/ocs/v2.php/apps/spreed/api/v1/chat/abc123/read"),
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{token}/read"
+        );
+        assert_eq!(
+            redacted_path("/nc/ocs/v2.php/apps/spreed/api/v4/room/abc123"),
+            "/nc/ocs/v2.php/apps/spreed/api/v4/room/{token}"
+        );
+        assert_eq!(
+            redacted_path("/ocs/v2.php/apps/spreed/api/v1/reaction/abc123/42"),
+            "/ocs/v2.php/apps/spreed/api/v1/reaction/{token}/42"
+        );
+        assert_eq!(
+            redacted_path("/ocs/v2.php/apps/spreed/api/v4/room"),
+            "/ocs/v2.php/apps/spreed/api/v4/room"
+        );
+        assert_eq!(
+            redacted_path("/ocs/v2.php/cloud/user"),
+            "/ocs/v2.php/cloud/user"
+        );
     }
 }

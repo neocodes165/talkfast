@@ -235,3 +235,84 @@ async fn lost_response_is_not_sent_twice() {
         _ => None,
     });
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn room_answering_401_does_not_block_other_rooms() {
+    const BLOCKED: &str = "fed1";
+    let server = server().await;
+    let blocked_room = serde_json::json!({
+        "id": 2, "token": BLOCKED, "type": 2, "name": "f", "displayName": "Föderiert",
+        "lastActivity": 1, "lastMessage": null, "status": null, "statusMessage": null,
+        "actorType": "users", "actorId": "alice"
+    });
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v4/room/{BLOCKED}"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(blocked_room.clone())))
+        .mount(&server)
+        .await;
+    let normal_room = serde_json::json!({
+        "id": 1, "token": TOKEN, "type": 2, "name": "r", "displayName": "Raum",
+        "lastActivity": 1, "lastMessage": message(1, "Start", ""), "status": null,
+        "statusMessage": null, "actorType": "users", "actorId": "alice"
+    });
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(ocs(serde_json::json!([normal_room, blocked_room]))),
+        )
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{BLOCKED}"
+        )))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1..)
+        .mount(&server)
+        .await;
+    // The retry first looks for an earlier delivery; a refused room refuses that too.
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{BLOCKED}"
+        )))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/cloud/user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(serde_json::json!({}))))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/ocs/v2.php/apps/spreed/api/v1/chat/{TOKEN}")))
+        .respond_with(ResponseTemplate::new(201).set_body_json(ocs(message(2, "Normal", "r"))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::Send {
+        token: BLOCKED.into(),
+        text: "Abgelehnt".into(),
+        reply_to: None,
+    });
+    client.core.send(Command::Send {
+        token: TOKEN.into(),
+        text: "Normal".into(),
+        reply_to: None,
+    });
+    wait_for(
+        &client,
+        "gesendete Nachricht im anderen Raum",
+        |e| match e {
+            Event::TimelineAppended { token, messages } if token == TOKEN => {
+                messages.iter().any(|m| m.text == "Normal").then_some(())
+            }
+            _ => None,
+        },
+    );
+}

@@ -23,6 +23,7 @@ const APP_ID: &str = "org.example.TalkFast";
 
 fn main() -> glib::ExitCode {
     metrics::init();
+    init_logging();
     i18n::init();
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -65,6 +66,25 @@ fn main() -> glib::ExitCode {
         activate(app, &state);
     });
     app.run()
+}
+
+// Logs go to stderr; started from the menu or through D-Bus, systemd puts them into the
+// journal (journalctl --user -e). TALKFAST_LOG=debug also logs successful requests.
+fn init_logging() {
+    use std::io::IsTerminal;
+    let level = match std::env::var("TALKFAST_LOG").as_deref() {
+        Ok("debug") => tracing::Level::DEBUG,
+        Ok("error") => tracing::Level::ERROR,
+        Ok("warn") => tracing::Level::WARN,
+        _ => tracing::Level::INFO,
+    };
+    tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_target(false)
+        .init();
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "TalkFast gestartet");
 }
 
 #[derive(Default)]
