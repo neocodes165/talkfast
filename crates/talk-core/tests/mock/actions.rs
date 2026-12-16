@@ -149,3 +149,39 @@ async fn quick_reaction_toggles_reach_the_server_in_order() {
     tokio::time::sleep(Duration::from_millis(1000)).await;
     assert_eq!(seen().await, ["POST", "DELETE"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mention_suggestions_become_markup() {
+    let server = server().await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ocs/v2.php/apps/spreed/api/v1/chat/{TOKEN}/mentions"
+        )))
+        .and(query_param("search", "an"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!([
+            {"id": "anna maier", "label": "Anna", "source": "users", "mentionId": "anna maier"},
+            {"id": "andi", "label": "Andi", "source": "users"},
+            {"id": "all", "label": "Team", "source": "calls", "mentionId": "all",
+             "details": "All 3 participants"},
+            {"id": "x\"y", "label": "Kaputt", "source": "users"},
+            {"id": "jörg", "label": "Jörg", "source": "users"}
+        ]))))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::SearchMentions {
+        token: TOKEN.into(),
+        query: "an".into(),
+    });
+    let suggestions = wait_for(&client, "Vorschläge", |e| match e {
+        Event::MentionsFound {
+            token, suggestions, ..
+        } if token == TOKEN => Some(suggestions.clone()),
+        _ => None,
+    });
+    let markup: Vec<_> = suggestions.iter().map(|s| s.markup.as_str()).collect();
+    // An id the server could not parse back is left out.
+    assert_eq!(markup, ["@\"anna maier\"", "@\"andi\"", "@\"all\""]);
+    assert_eq!(suggestions[2].detail.as_deref(), Some("All 3 participants"));
+}

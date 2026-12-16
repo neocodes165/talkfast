@@ -53,9 +53,9 @@ pub struct MessageView {
     pub system: bool,
     pub deleted: bool,
     pub edited: bool,
-    // False when the text contains mentions, files or other rich objects: `text` shows
-    // them resolved, and saving it would turn them into plain text.
-    pub text_editable: bool,
+    // Text for the composer when editing, with mentions as `@id`; None when the message
+    // holds files or other objects that can not be written by hand.
+    pub edit_text: Option<String>,
     pub reply_to: Option<ReplyPreview>,
     pub reactions: Vec<Reaction>,
 }
@@ -80,6 +80,51 @@ pub(crate) fn is_update_notice(message: &Message) -> bool {
 }
 
 pub(crate) fn render_text(text: &str, parameters: &HashMap<String, RichObject>) -> String {
+    substitute(text, parameters, |object| Some(render_object(object)))
+        .expect("render_object always yields text")
+}
+
+// The text to put into the composer for editing: mentions go back to the `@"id"` form
+// the server parses (spreed docs/chat.md, mentionId). None when that would lose a
+// mention or the message holds files, polls or other objects that can not be typed.
+pub(crate) fn edit_text(text: &str, parameters: &HashMap<String, RichObject>) -> Option<String> {
+    let mut lost = false;
+    let edited = substitute_with_context(text, parameters, |object, before| {
+        // The server only parses a mention at the start or after whitespace.
+        if !before.is_none_or(char::is_whitespace) {
+            lost = true;
+            return None;
+        }
+        let id = object.extra.get("mention-id")?.as_str()?;
+        mention_markup(id)
+    });
+    edited.filter(|_| !lost)
+}
+
+// Always quoted: unquoted, the server would take a following `.` or `'` into the id
+// (checked against Talk 25). Ids outside the characters known to be parsed are
+// refused. [Assumption: set taken from the ids seen so far, not from server docs.]
+pub(crate) fn mention_markup(id: &str) -> Option<String> {
+    let parsable = |c: char| c.is_ascii_alphanumeric() || "_-@.' /:".contains(c);
+    (!id.is_empty() && id.chars().all(parsable)).then(|| format!("@\"{id}\""))
+}
+
+// Replaces `{key}` placeholders with `replace(parameter)`; None when a parameter can
+// not be replaced. Unknown keys and literal braces stay as they are.
+fn substitute(
+    text: &str,
+    parameters: &HashMap<String, RichObject>,
+    replace: impl Fn(&RichObject) -> Option<String>,
+) -> Option<String> {
+    substitute_with_context(text, parameters, |object, _| replace(object))
+}
+
+// Like substitute, with the character before the placeholder in the output.
+fn substitute_with_context(
+    text: &str,
+    parameters: &HashMap<String, RichObject>,
+    mut replace: impl FnMut(&RichObject, Option<char>) -> Option<String>,
+) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -96,7 +141,10 @@ pub(crate) fn render_text(text: &str, parameters: &HashMap<String, RichObject>) 
             Some(close) => {
                 let key = &after[..close];
                 match parameters.get(key) {
-                    Some(object) => out.push_str(&render_object(object)),
+                    Some(object) => {
+                        let before = out.chars().last();
+                        out.push_str(&replace(object, before)?);
+                    }
                     None => {
                         out.push('{');
                         out.push_str(key);
@@ -112,7 +160,7 @@ pub(crate) fn render_text(text: &str, parameters: &HashMap<String, RichObject>) 
         }
     }
     out.push_str(rest);
-    out
+    Some(out)
 }
 
 fn render_object(object: &RichObject) -> String {
@@ -150,7 +198,7 @@ pub(crate) fn message_view(message: &Message, own_id: &str) -> MessageView {
         system: !message.system_message.is_empty(),
         deleted: message.is_deleted(),
         edited: message.last_edit_timestamp.is_some(),
-        text_editable: message.message_parameters.is_empty(),
+        edit_text: edit_text(&message.message, &message.message_parameters),
         reply_to: message.parent.as_ref().map(|parent| match parent {
             Parent::Message(parent) => ReplyPreview {
                 id: parent.id,
@@ -229,6 +277,48 @@ mod tests {
 
     fn object(kind: &str, id: &str, name: &str) -> RichObject {
         serde_json::from_value(serde_json::json!({"type": kind, "id": id, "name": name})).unwrap()
+    }
+
+    fn mention(id: &str, name: &str) -> RichObject {
+        serde_json::from_value(serde_json::json!({
+            "type": "user", "id": id, "name": name, "mention-id": id
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn edit_text_restores_mentions_and_refuses_other_objects() {
+        let parameters = HashMap::from([
+            ("mention-user1".to_owned(), mention("bob", "Bob")),
+            ("mention-user2".to_owned(), mention("anna maier", "Anna")),
+            ("mention-call1".to_owned(), {
+                let mut call = mention("i5gp3gtz", "Raum");
+                call.extra.insert("mention-id".into(), "all".into());
+                call
+            }),
+        ]);
+        assert_eq!(
+            edit_text(
+                "Hi {mention-user1}, {mention-user2} und {mention-call1} {x}",
+                &parameters
+            )
+            .as_deref(),
+            Some("Hi @\"bob\", @\"anna maier\" und @\"all\" {x}")
+        );
+        let bracketed = HashMap::from([("mention-user1".to_owned(), mention("bob", "Bob"))]);
+        assert_eq!(edit_text("({mention-user1})", &bracketed), None);
+        assert_eq!(
+            edit_text("Frag {mention-user1}.", &bracketed).as_deref(),
+            Some("Frag @\"bob\".")
+        );
+        let file = HashMap::from([("file".to_owned(), object("file", "42", "a.pdf"))]);
+        assert_eq!(edit_text("siehe {file}", &file), None);
+        assert_eq!(
+            mention_markup("guest/abc").as_deref(),
+            Some("@\"guest/abc\"")
+        );
+        assert_eq!(mention_markup("a\"b"), None);
+        assert_eq!(mention_markup("jörg"), None);
     }
 
     #[test]

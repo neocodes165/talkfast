@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use reqwest::{Method, StatusCode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use serde_json::Value;
 
@@ -199,5 +199,37 @@ impl TalkClient {
             .json(&ReadMarker { last_read_message });
         Self::send(request).await?;
         Ok(())
+    }
+}
+
+// Entry of the mention autocomplete (spreed docs/chat.md, "Get mention autocomplete
+// suggestions").
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionSuggestion {
+    pub id: String,
+    pub label: String,
+    // users, federated_users, group, guests or calls (everyone in the conversation).
+    pub source: String,
+    // To be written as `@<mentionId>` when present (federation-v1), else `id`.
+    #[serde(default)]
+    pub mention_id: Option<String>,
+    // Only for the "everyone" entry, e.g. "All 2 participants".
+    #[serde(default)]
+    pub details: Option<String>,
+}
+
+impl TalkClient {
+    pub async fn mention_suggestions(
+        &self,
+        token: &str,
+        search: &str,
+        limit: u32,
+    ) -> Result<Vec<MentionSuggestion>> {
+        let path = format!("{}/mentions", chat_path(token));
+        let request = self
+            .ocs(Method::GET, &path)?
+            .query(&[("search", search.to_owned()), ("limit", limit.to_string())]);
+        decode_ocs(Self::send(request).await?).await
     }
 }

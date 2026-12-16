@@ -1,12 +1,13 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use talk_core::{Command, MessageView, PendingMessage, ServerFeatures};
+use talk_core::{Command, MentionView, MessageView, PendingMessage, ServerFeatures};
 
 use crate::i18n::{gettext, gettext_f, ngettext_f};
+use crate::mentions::MentionPopup;
 use crate::text::{LaidOutText, WrappedText, invalidate_layouts};
 use crate::window::Dispatch;
 
@@ -131,6 +132,7 @@ pub struct ChatView {
     cancel_reply: gtk::Button,
     menu_button: gtk::MenuButton,
     input: gtk::TextView,
+    mentions: OnceCell<Rc<MentionPopup>>,
     dispatch: Dispatch,
     token: RefCell<Option<String>>,
     reply_to: Cell<Option<i64>>,
@@ -248,6 +250,7 @@ impl ChatView {
             cancel_reply: cancel_reply.clone(),
             menu_button,
             input,
+            mentions: OnceCell::new(),
             dispatch,
             token: RefCell::new(None),
             reply_to: Cell::new(None),
@@ -265,6 +268,15 @@ impl ChatView {
         });
         chat.list
             .set_factory(Some(&row_factory(Rc::downgrade(&chat))));
+        let weak = Rc::downgrade(&chat);
+        let mentions = MentionPopup::new(&chat.input, move |query| {
+            if let Some(chat) = weak.upgrade()
+                && let Some(token) = chat.token()
+            {
+                (chat.dispatch)(Command::SearchMentions { token, query });
+            }
+        });
+        let _first_set = chat.mentions.set(mentions);
         chat.connect_signals(&send_button, &cancel_reply);
         chat
     }
@@ -286,6 +298,9 @@ impl ChatView {
             let Some(chat) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if chat.mentions().is_some_and(|m| m.handle_key(key, state)) {
+                return glib::Propagation::Stop;
+            }
             match key {
                 gdk::Key::Return | gdk::Key::KP_Enter
                     if !state.contains(gdk::ModifierType::SHIFT_MASK) =>
@@ -379,8 +394,23 @@ impl ChatView {
         self.token.borrow().clone()
     }
 
+    fn mentions(&self) -> Option<&Rc<MentionPopup>> {
+        self.mentions.get()
+    }
+
+    pub fn show_mentions(&self, token: &str, query: &str, suggestions: Vec<MentionView>) {
+        if self.token.borrow().as_deref() == Some(token)
+            && let Some(mentions) = self.mentions()
+        {
+            mentions.show(query, suggestions);
+        }
+    }
+
     pub fn open(&self, token: &str, name: &str, subtitle: &str) {
         *self.token.borrow_mut() = Some(token.to_owned());
+        if let Some(mentions) = self.mentions() {
+            mentions.close();
+        }
         self.store.remove_all();
         self.set_pending(&[]);
         self.set_reply(None);
@@ -411,6 +441,9 @@ impl ChatView {
 
     pub fn close(&self) {
         *self.token.borrow_mut() = None;
+        if let Some(mentions) = self.mentions() {
+            mentions.close();
+        }
         self.store.remove_all();
         self.set_pending(&[]);
         self.stack.set_visible_child_name("empty");
@@ -642,7 +675,7 @@ impl ChatView {
 
     fn can_edit(&self, view: &MessageView) -> bool {
         view.own
-            && view.text_editable
+            && view.edit_text.is_some()
             && !view.system
             && !view.deleted
             && self.features.get().edit_messages
@@ -714,7 +747,11 @@ impl ChatView {
         }
         self.set_reply(None);
         self.editing.set(Some(id));
-        self.input.buffer().set_text(&chat_item.view.text);
+        let text = chat_item.view.edit_text.as_deref().unwrap_or_default();
+        self.input.buffer().set_text(text);
+        if let Some(mentions) = self.mentions() {
+            mentions.ignore_current();
+        }
         let text = gettext("Editing message. Enter saves, Escape cancels.");
         self.reply_label.set_label(&text);
         self.cancel_reply

@@ -1,6 +1,7 @@
 mod chat;
 mod i18n;
 mod login;
+mod mentions;
 mod metrics;
 mod new_chat;
 mod notify;

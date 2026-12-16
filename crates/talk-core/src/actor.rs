@@ -85,6 +85,19 @@ struct Session {
 }
 
 impl Session {
+    // Finished tasks stay in the JoinSet until joined: drained here so frequent
+    // searches do not pile up for the whole session.
+    fn request(&mut self, task: impl Future<Output = ()> + Send + 'static) {
+        while let Some(finished) = self.requests.try_join_next() {
+            if let Err(error) = finished
+                && error.is_panic()
+            {
+                tracing::error!(%error, "Anfrage abgestürzt");
+            }
+        }
+        self.requests.spawn(task);
+    }
+
     fn queue(&self, action: Action) {
         // Fails only once the session is being stopped; the action is moot then.
         let _session_ended = self.actions.send(action);
@@ -314,7 +327,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 ctx.set_active(None);
             }
             Command::LoadOlder { token, before } => {
-                session.requests.spawn(chat::load_older(ctx, token, before));
+                session.request(chat::load_older(ctx, token, before));
             }
             Command::Send {
                 token,
@@ -385,13 +398,14 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 rooms::emit_rooms(&ctx).await;
                 session.queue(Action::MarkRead { token, message_id });
             }
+            Command::SearchMentions { token, query } => {
+                session.request(actions::search_mentions(ctx, token, query));
+            }
             Command::SearchPeople {
                 query,
                 include_groups,
             } => {
-                session
-                    .requests
-                    .spawn(new_chat::search(ctx, query, include_groups));
+                session.request(new_chat::search(ctx, query, include_groups));
             }
             Command::SetReaction {
                 token,
@@ -418,7 +432,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             }
             Command::MarkUnread { token } => session.queue(Action::MarkUnread { token }),
             Command::CreateChat(chat) => {
-                session.requests.spawn(new_chat::create(ctx, chat));
+                session.request(new_chat::create(ctx, chat));
             }
             Command::StartBrowserLogin { .. }
             | Command::LoginWithAppPassword { .. }

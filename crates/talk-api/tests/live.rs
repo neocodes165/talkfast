@@ -272,3 +272,50 @@ async fn reactions_edits_deletions_and_unread_against_real_server() {
         room.last_read_message
     );
 }
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn mentions_are_suggested_sent_and_edited_against_real_server() {
+    let env = env();
+    let alice = client(&env.url, &env.alice);
+    let token = create_one_to_one(&env).await;
+    let bob_id = &env.bob.0;
+    let found = alice
+        .mention_suggestions(&token, &bob_id[..1], 10)
+        .await
+        .unwrap();
+    let bob = found
+        .iter()
+        .find(|s| s.source == "users" && &s.id == bob_id)
+        .expect("Bob wird vorgeschlagen");
+    let id = bob.mention_id.as_deref().unwrap_or(&bob.id);
+
+    let reference = reference_id("erwaehnung");
+    let sent = alice
+        .send_message(&token, &text(&format!("Hallo @\"{id}\""), &reference))
+        .await
+        .unwrap()
+        .expect("gesendete Nachricht");
+    let mention = sent
+        .message_parameters
+        .values()
+        .find(|p| p.object_type == "user")
+        .expect("Erwähnung als Parameter");
+    assert_eq!(mention.id, *bob_id);
+
+    // Editing with the `@"id"` form keeps the mention, also before punctuation.
+    alice
+        .edit_message(&token, sent.id, &format!("Hallo nochmal @\"{id}\"."))
+        .await
+        .unwrap();
+    let page = match alice.chat_history(&token, None, 20).await.unwrap() {
+        Fetch::Data(page) => page,
+        Fetch::NotModified => panic!("Verlauf leer"),
+    };
+    let edited = page.messages.iter().find(|m| m.id == sent.id).unwrap();
+    assert!(
+        edited.message.starts_with("Hallo nochmal {mention-"),
+        "{}",
+        edited.message
+    );
+}

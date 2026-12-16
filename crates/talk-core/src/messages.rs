@@ -79,6 +79,11 @@ pub enum Command {
     },
     // Answered with ChatCreated or ChatCreationFailed.
     CreateChat(NewChat),
+    // Answered with MentionsFound for this room and query.
+    SearchMentions {
+        token: String,
+        query: String,
+    },
 }
 
 // What the server allows, from its capabilities. Defaults for servers that do not
@@ -117,6 +122,18 @@ pub enum NewChat {
         name: String,
         members: Vec<PersonView>,
     },
+}
+
+// Entry of the mention autocomplete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MentionView {
+    // The id as written after `@`; a typed word equal to it picks this entry.
+    pub id: String,
+    pub label: String,
+    // What goes into the message, e.g. `@bob` or `@"anna maier"`.
+    pub markup: String,
+    // Extra line, e.g. "All 2 participants" for the everyone entry.
+    pub detail: Option<String>,
 }
 
 // A user or group from the people search.
@@ -202,6 +219,13 @@ pub enum Event {
     NotificationsWithdrawn(Vec<i64>),
     // Sent after login.
     ServerFeatures(ServerFeatures),
+    // `token` and `query` as sent, so answers to older searches can be dropped.
+    // Empty on errors: the composer just shows no suggestions.
+    MentionsFound {
+        token: String,
+        query: String,
+        suggestions: Vec<MentionView>,
+    },
     // `query` as sent, so answers to older searches can be dropped.
     PeopleFound {
         query: String,

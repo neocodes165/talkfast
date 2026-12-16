@@ -425,6 +425,11 @@ impl Window {
                     self.notifier.withdraw(app.upcast_ref(), &ids);
                 }
             }
+            Event::MentionsFound {
+                token,
+                query,
+                suggestions,
+            } => self.chat.show_mentions(&token, &query, suggestions),
             Event::ServerFeatures(features) => {
                 self.features.set(features);
                 self.chat.set_features(features);

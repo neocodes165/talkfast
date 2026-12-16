@@ -7,8 +7,9 @@ use talk_api::ApiError;
 use tokio::sync::mpsc;
 
 use crate::context::Ctx;
-use crate::messages::Event;
+use crate::messages::{Event, MentionView};
 use crate::sync::rooms;
+use crate::view::mention_markup;
 
 // Changes are sent one after another: two clicks on the same reaction, or a read
 // marker followed by "mark as unread", must reach the server in the order given.
@@ -130,4 +131,40 @@ fn fail(ctx: &Ctx, what: &str, error: ApiError) {
         ctx.handle_error(ApiError::Unauthorized);
     }
     ctx.emit(Event::Error { message });
+}
+
+// Short list for the popup under the composer; typing more narrows it down.
+const MENTION_LIMIT: u32 = 8;
+
+pub(crate) async fn search_mentions(ctx: Arc<Ctx>, token: String, query: String) {
+    let suggestions = match ctx
+        .client
+        .mention_suggestions(&token, &query, MENTION_LIMIT)
+        .await
+    {
+        Ok(found) => found
+            .into_iter()
+            .filter_map(|entry| {
+                let id = entry.mention_id.as_deref().unwrap_or(&entry.id);
+                Some(MentionView {
+                    markup: mention_markup(id)?,
+                    id: id.to_owned(),
+                    label: entry.label,
+                    detail: entry.details,
+                })
+            })
+            .collect(),
+        Err(error) => {
+            tracing::warn!(%error, "Erwähnungsvorschläge nicht abrufbar");
+            if matches!(error, ApiError::Unauthorized) {
+                ctx.handle_error(ApiError::Unauthorized);
+            }
+            Vec::new()
+        }
+    };
+    ctx.emit(Event::MentionsFound {
+        token,
+        query,
+        suggestions,
+    });
 }

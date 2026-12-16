@@ -757,3 +757,27 @@ async fn reactions_edits_deletions_and_unread_use_the_documented_requests() {
     client.delete_message("abc123", 42).await.unwrap();
     assert_eq!(client.mark_unread("abc123").await.unwrap().token, "abc123");
 }
+
+#[tokio::test]
+async fn mention_suggestions_use_the_documented_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v1/chat/abc123/mentions"))
+        .and(query_param("search", "bo"))
+        .and(query_param("limit", "8"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!([
+            {"id": "bob", "label": "Bob Test", "source": "users", "mentionId": "bob"},
+            {"id": "all", "label": "Team", "source": "calls", "details": "All 2 participants"}
+        ]))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let found = client(&server)
+        .mention_suggestions("abc123", "bo", 8)
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].mention_id.as_deref(), Some("bob"));
+    assert_eq!(found[1].mention_id, None);
+    assert_eq!(found[1].details.as_deref(), Some("All 2 participants"));
+}
