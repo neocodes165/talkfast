@@ -7,6 +7,7 @@ use talk_core::{Command, ConnectionState, Event};
 use crate::chat::{self, ChatView};
 use crate::i18n::{gettext, gettext_f};
 use crate::login::LoginPage;
+use crate::metrics::{self, Mode};
 use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
 
@@ -24,6 +25,8 @@ pub struct Window {
     chat: Rc<ChatView>,
     notifier: Rc<Notifier>,
     dispatch: Dispatch,
+    // Measurement mode: the startup frame was already reported.
+    measured: std::cell::Cell<bool>,
 }
 
 impl Window {
@@ -114,6 +117,7 @@ impl Window {
             chat,
             notifier,
             dispatch,
+            measured: std::cell::Cell::new(false),
         });
         this.install_actions();
         this
@@ -170,6 +174,67 @@ impl Window {
         dialog.present(Some(&self.window));
     }
 
+    // Measurement modes (metrics.rs); called before the event is applied.
+    fn measure(&self, event: &Event) {
+        let quit = {
+            let app = self.window.application();
+            move || {
+                if let Some(app) = &app {
+                    app.quit();
+                }
+            }
+        };
+        match (metrics::mode(), event) {
+            // The first non-empty list comes from the cache, before any network request.
+            (Some(Mode::Startup), Event::Rooms(rooms))
+                if !rooms.is_empty() && !self.measured.replace(true) =>
+            {
+                metrics::report("rooms", rooms.len());
+                metrics::after_next_frame(&self.window, move || {
+                    metrics::frame("rooms_frame");
+                    quit();
+                });
+            }
+            (Some(_), Event::LoginRequired { .. } | Event::KeyringUnavailable { .. }) => {
+                metrics::report("logged_in", false);
+                metrics::after_next_frame(&self.window, move || {
+                    metrics::frame("login_frame");
+                    quit();
+                });
+            }
+            // Startup without a usable cache (no rooms, failed start) ends with the
+            // error instead of hanging until the script's timeout.
+            (Some(Mode::Startup), Event::Error { message }) if !self.measured.get() => {
+                metrics::report("error", message.replace('\n', " "));
+                quit();
+            }
+            (Some(Mode::Scroll { room, .. }), Event::Rooms(rooms))
+                if self.chat.token().is_none() && rooms.iter().any(|r| &r.token == room) =>
+            {
+                self.rooms.open(room);
+            }
+            // Later resets (cache reload, reconnect) must not start a second run.
+            (
+                Some(Mode::Scroll { room, seconds }),
+                Event::TimelineReset {
+                    token, messages, ..
+                },
+            ) if token == room && !messages.is_empty() && !self.measured.replace(true) => {
+                let chat = self.chat.clone();
+                let duration = std::time::Duration::from_secs(*seconds);
+                // Lets the first page settle before the measurement starts.
+                glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
+                    let counted = chat.clone();
+                    chat.autoscroll(duration, move || {
+                        metrics::report("messages_loaded", counted.message_count());
+                        quit();
+                    });
+                });
+            }
+            _ => {}
+        }
+    }
+
     fn toast(&self, message: &str) {
         // Messages come from the server and the core; they are plain text, not markup.
         let toast = adw::Toast::builder()
@@ -212,6 +277,9 @@ impl Window {
     }
 
     pub fn handle(&self, event: Event) {
+        if metrics::mode().is_some() {
+            self.measure(&event);
+        }
         match event {
             Event::KeyringUnavailable { message } => {
                 self.keyring.set_description(Some(&glib::markup_escape_text(

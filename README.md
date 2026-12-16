@@ -32,6 +32,21 @@ LANGUAGE=en cargo run -p talkfast               # Englisch erzwingen
 
 Voraussetzungen: GTK ≥ 4.14, libadwaita ≥ 1.5, gettext (`msgfmt`) zum Bauen, ein Secret-Service-Schlüsselbund (z. B. GNOME Keyring oder KWallet). Die App speichert ihren Cache unter `$XDG_DATA_HOME/talkfast`. Die App-ID `org.example.TalkFast` ist ein Platzhalter, bis die endgültige ID feststeht.
 
+### Performance messen
+
+```sh
+set -a; . target/dev-server.env; set +a
+scripts/seed-dev-load.py                        # 200 Räume und „Lasttest“ mit 5000 Nachrichten (dauert ~20 min)
+cargo build --release -p talkfast               # danach einmal in der App anmelden
+kwin_wayland --virtual --no-lockscreen --socket talkfast-measure &
+export WAYLAND_DISPLAY=talkfast-measure
+scripts/measure-app.sh startup                  # Start bis zur Raumliste aus dem Cache
+scripts/measure-app.sh scroll <token>           # Bildzeiten beim Hochscrollen
+scripts/measure-app.sh idle <token>             # PSS und CPU nach 5 min mit offenem Raum
+```
+
+Gemessen wird in einem eigenen, virtuellen KWin: Ein vom Terminal verdecktes Fenster bekommt vom Compositor keine Frame-Callbacks und zeichnet nicht. `XDG_DATA_HOME` auf ein Testverzeichnis setzen, damit der Cache der Messung getrennt bleibt.
+
 ### Übersetzungen
 
 Quelltexte sind englisch, Übersetzungen liegen in `crates/talkfast/po/`. Nach Textänderungen Vorlage und Kataloge aktualisieren:

@@ -1,6 +1,7 @@
 mod chat;
 mod i18n;
 mod login;
+mod metrics;
 mod notify;
 mod rooms;
 mod text;
@@ -21,6 +22,7 @@ use crate::window::Window;
 const APP_ID: &str = "org.example.TalkFast";
 
 fn main() -> glib::ExitCode {
+    metrics::init();
     i18n::init();
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -90,6 +92,9 @@ fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
     );
     *state.window.borrow_mut() = Some(window.clone());
     window.window.present();
+    if metrics::mode().is_some() {
+        metrics::after_next_frame(&window.window, || metrics::frame("first_frame"));
+    }
 
     let Some(config) = CoreConfig::from_environment() else {
         window.handle(talk_core::Event::Error {

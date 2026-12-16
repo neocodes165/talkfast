@@ -344,6 +344,15 @@ impl ChatView {
         }
     }
 
+    // Measurement mode only (metrics.rs).
+    pub fn autoscroll(&self, duration: std::time::Duration, on_done: impl Fn() + 'static) {
+        crate::metrics::autoscroll(&self.list, &self.scroller, duration, on_done);
+    }
+
+    pub fn message_count(&self) -> u32 {
+        self.store.n_items()
+    }
+
     pub fn token(&self) -> Option<String> {
         self.token.borrow().clone()
     }

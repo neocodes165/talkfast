@@ -428,6 +428,20 @@ Hardware-Referenz für alle Messungen ist noch festzulegen, z. B. ein Mittelklas
 - Die Werte sind **[Annahme]**: Zielvorgaben, keine Messwerte.
 - Messungen laufen ab M1 in CI als Regressionstest mit Toleranz, damit Verschlechterungen auffallen.
 
+### Messung M1 (2026-12-15)
+
+Gerät: Laptop mit Intel Core i5-1335U, 15 GB RAM, CPU-Governor `powersave`. App im Release-Build in einem virtuellen KWin (Wayland), lokaler Nextcloud 35 mit 215 Räumen und einem Raum mit 5000 Nachrichten. Ablauf in `README.md`, Abschnitt „Performance messen“.
+
+| Ziel | Ergebnis (Median) | Bewertung |
+|---|---|---|
+| Start bis Raumliste aus dem Cache < 1 s (Ziel < 500 ms) | 348 ms (Vulkan), 311 ms (Cairo); erstes Fenster nach 252 / 209 ms | erreicht |
+| Idle-PSS < 100 MB (Ziel < 60 MB), 5 min, offener Raum | 67,8 MB (Vulkan), 63,1 MB (Cairo) | Grenze erreicht, Ziel knapp verfehlt |
+| Idle-CPU ~0 % | 0,12 % (Long-Poll und Benachrichtigungsabfrage) | erreicht |
+| Scrollen ohne Ruckler | 30 s mit 1000 px/s: p99 16,7 ms, 0,1–0,4 % Bilder über 1,5× Median, kein Warten am oberen Rand | erreicht |
+| Binary-Größe | 10,7 MB | erfasst |
+
+Nicht gemessen: Kaltstart nach `drop_caches`, Warmstart über D-Bus, Raumwechsel, lokales Echo beim Senden, Scrollen bei 50 000 Nachrichten.
+
 ## 8. Meilensteine
 
 Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit und Team feststehen.

@@ -46,7 +46,10 @@ impl CoreConfig {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+                std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .filter(|home| home.is_absolute())
+                    .map(|home| home.join(".local/share"))
             })?;
         Some(Self {
             data_dir: base.join("talkfast"),
