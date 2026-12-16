@@ -257,6 +257,13 @@ async fn two_cores_chat_mark_read_restart_and_logout() {
     });
     assert!(warning.is_none(), "{warning:?}");
     assert!(alice_store.load().await.unwrap().is_none());
-    assert!(alice_store.load_database_key().await.unwrap().is_none());
+    let cache = alice_dir.path().join("cache.db");
+    assert!(
+        alice_store
+            .load_database_key(&cache.to_string_lossy())
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(!alice_dir.path().join("cache.db").exists());
 }

@@ -412,6 +412,10 @@ impl<S: CredentialStore + 'static> Actor<S> {
             Ok(()) => warning,
             Err(error) => Some(warning.map_or(error.clone(), |w| format!("{w} {error}"))),
         };
+        match &warning {
+            None => tracing::info!("Abgemeldet, Zugangsdaten und Cache entfernt"),
+            Some(warning) => tracing::warn!(%warning, "Abgemeldet mit Warnung"),
+        }
         self.emit(Event::LoggedOut { warning });
     }
 

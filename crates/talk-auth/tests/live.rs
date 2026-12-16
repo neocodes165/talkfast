@@ -93,17 +93,80 @@ async fn keyring_round_trip() {
     store.delete().await.unwrap();
     assert!(store.load().await.unwrap().is_none());
 
-    // The cache key lives in its own entry and survives replacing the account.
+    // The cache key lives in its own entry per cache path and survives replacing the
+    // account.
+    let (first, second) = (
+        "/tmp/talkfast-test/a/cache.db",
+        "/tmp/talkfast-test/b/cache.db",
+    );
     store
-        .save_database_key(&SecretString::new("ab".repeat(32)))
+        .save_database_key(first, &SecretString::new("ab".repeat(32)))
         .await
         .unwrap();
     store
-        .save_database_key(&SecretString::new("cd".repeat(32)))
+        .save_database_key(first, &SecretString::new("cd".repeat(32)))
         .await
         .unwrap();
-    let key = store.load_database_key().await.unwrap().expect("Schlüssel");
+    store
+        .save_database_key(second, &SecretString::new("ef".repeat(32)))
+        .await
+        .unwrap();
+    let key = store
+        .load_database_key(first)
+        .await
+        .unwrap()
+        .expect("Schlüssel");
     assert_eq!(key.expose(), "cd".repeat(32));
-    store.delete_database_key().await.unwrap();
-    assert!(store.load_database_key().await.unwrap().is_none());
+    store.delete_database_key(first).await.unwrap();
+    assert!(store.load_database_key(first).await.unwrap().is_none());
+    let other = store
+        .load_database_key(second)
+        .await
+        .unwrap()
+        .expect("zweiter Schlüssel");
+    assert_eq!(other.expose(), "ef".repeat(32));
+    store.delete_database_key(second).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "schreibt einen Testeintrag in den Schlüsselbund der Sitzung"]
+async fn legacy_cache_key_is_read_and_removed_alone() {
+    const APPLICATION: &str = "talkfast-legacy-test";
+    let keyring = oo7::Keyring::new().await.unwrap();
+    // Entry as written before the key was bound to the cache path.
+    keyring
+        .create_item(
+            "TalkFast (Schlüssel des lokalen Caches)",
+            &[("application", APPLICATION), ("type", "database-key")],
+            oo7::Secret::text("12".repeat(32)),
+            true,
+        )
+        .await
+        .unwrap();
+    let store = KeyringStore::open_for(APPLICATION).await.unwrap();
+    let cache = "/tmp/talkfast-test/legacy/cache.db";
+    store
+        .save_database_key(cache, &SecretString::new("34".repeat(32)))
+        .await
+        .unwrap();
+
+    let legacy = store
+        .load_legacy_database_key()
+        .await
+        .unwrap()
+        .expect("alter Schlüssel");
+    assert_eq!(legacy.expose(), "12".repeat(32));
+    store.delete_legacy_database_key().await.unwrap();
+    assert!(store.load_legacy_database_key().await.unwrap().is_none());
+    let bound = store
+        .load_database_key(cache)
+        .await
+        .unwrap()
+        .expect("gebundener Schlüssel");
+    assert_eq!(
+        bound.expose(),
+        "34".repeat(32),
+        "Eintrag mit Pfad mitgelöscht"
+    );
+    store.delete_database_key(cache).await.unwrap();
 }

@@ -41,11 +41,25 @@ pub trait CredentialStore: Send + Sync {
     ) -> impl Future<Output = Result<()>> + Send;
     fn delete(&self) -> impl Future<Output = Result<()>> + Send;
 
-    // Key of the encrypted local cache, hex encoded; independent of the account so
-    // that it can be removed together with the cache files.
-    fn load_database_key(&self) -> impl Future<Output = Result<Option<SecretString>>> + Send;
-    fn save_database_key(&self, key: &SecretString) -> impl Future<Output = Result<()>> + Send;
-    fn delete_database_key(&self) -> impl Future<Output = Result<()>> + Send;
+    // Key of the encrypted local cache, hex encoded. Bound to the cache file path, not to
+    // the account: several data folders (tests, a Flatpak next to a native build) may
+    // share one keyring, and logging out of one must not remove the key of another.
+    fn load_database_key(
+        &self,
+        cache: &str,
+    ) -> impl Future<Output = Result<Option<SecretString>>> + Send;
+    fn save_database_key(
+        &self,
+        cache: &str,
+        key: &SecretString,
+    ) -> impl Future<Output = Result<()>> + Send;
+    fn delete_database_key(&self, cache: &str) -> impl Future<Output = Result<()>> + Send;
+
+    // Key from before the binding to the cache path; cache::open adopts it only for a
+    // cache file that opens with it.
+    fn load_legacy_database_key(&self)
+    -> impl Future<Output = Result<Option<SecretString>>> + Send;
+    fn delete_legacy_database_key(&self) -> impl Future<Output = Result<()>> + Send;
 }
 
 // Secret Service on the host, the Secret portal inside Flatpak.
@@ -71,11 +85,27 @@ impl KeyringStore {
         [("application", self.application.as_str()), ("type", KIND)]
     }
 
-    fn key_query(&self) -> [(&str, &str); 2] {
+    fn key_query<'a>(&'a self, cache: &'a str) -> [(&'a str, &'a str); 3] {
         [
             ("application", self.application.as_str()),
             ("type", DATABASE_KEY),
+            ("cache", cache),
         ]
+    }
+
+    // Cache keys written before they were bound to the cache path.
+    async fn legacy_key_items(&self) -> Result<Vec<oo7::Item>> {
+        let query = [
+            ("application", self.application.as_str()),
+            ("type", DATABASE_KEY),
+        ];
+        let mut legacy = Vec::new();
+        for item in self.keyring.search_items(&query).await? {
+            if !item.attributes().await?.contains_key("cache") {
+                legacy.push(item);
+            }
+        }
+        Ok(legacy)
     }
 }
 
@@ -145,32 +175,41 @@ impl CredentialStore for KeyringStore {
         Ok(())
     }
 
-    async fn load_database_key(&self) -> Result<Option<SecretString>> {
-        let Some(item) = self
+    async fn load_database_key(&self, cache: &str) -> Result<Option<SecretString>> {
+        match self
             .keyring
-            .search_items(&self.key_query())
+            .search_items(&self.key_query(cache))
             .await?
             .into_iter()
             .next()
-        else {
-            return Ok(None);
-        };
-        if item.is_locked().await? {
-            item.unlock().await?;
+        {
+            Some(item) => read_key(&item).await.map(Some),
+            None => Ok(None),
         }
-        let secret = item.secret().await?;
-        secret
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(|s| Some(SecretString::new(s)))
-            .ok_or(AuthError::CorruptEntry)
     }
 
-    async fn save_database_key(&self, key: &SecretString) -> Result<()> {
+    async fn load_legacy_database_key(&self) -> Result<Option<SecretString>> {
+        match self.legacy_key_items().await?.first() {
+            Some(item) => read_key(item).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    // Item::delete removes exactly this item on the Secret Service. The file backend
+    // (Flatpak) deletes by attribute subset and would take all cache keys along; it
+    // never held entries without a cache path.
+    async fn delete_legacy_database_key(&self) -> Result<()> {
+        for item in self.legacy_key_items().await? {
+            item.delete().await?;
+        }
+        Ok(())
+    }
+
+    async fn save_database_key(&self, cache: &str, key: &SecretString) -> Result<()> {
         self.keyring
             .create_item(
                 "TalkFast (Schlüssel des lokalen Caches)",
-                &self.key_query(),
+                &self.key_query(cache),
                 oo7::Secret::text(key.expose()),
                 true,
             )
@@ -178,17 +217,29 @@ impl CredentialStore for KeyringStore {
         Ok(())
     }
 
-    async fn delete_database_key(&self) -> Result<()> {
-        self.keyring.delete(&self.key_query()).await?;
-        Ok(())
+    async fn delete_database_key(&self, cache: &str) -> Result<()> {
+        self.keyring.delete(&self.key_query(cache)).await?;
+        self.delete_legacy_database_key().await
     }
+}
+
+async fn read_key(item: &oo7::Item) -> Result<SecretString> {
+    if item.is_locked().await? {
+        item.unlock().await?;
+    }
+    let secret = item.secret().await?;
+    secret
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(SecretString::new)
+        .ok_or(AuthError::CorruptEntry)
 }
 
 // For tests and sessions without a keyring; nothing survives a restart.
 #[derive(Default)]
 pub struct MemoryStore {
     entry: Mutex<Option<StoredLogin>>,
-    database_key: Mutex<Option<SecretString>>,
+    database_keys: Mutex<HashMap<String, SecretString>>,
 }
 
 impl CredentialStore for MemoryStore {
@@ -209,17 +260,33 @@ impl CredentialStore for MemoryStore {
         Ok(())
     }
 
-    async fn load_database_key(&self) -> Result<Option<SecretString>> {
-        Ok(self.database_key.lock().expect("store lock").clone())
+    async fn load_database_key(&self, cache: &str) -> Result<Option<SecretString>> {
+        Ok(self
+            .database_keys
+            .lock()
+            .expect("store lock")
+            .get(cache)
+            .cloned())
     }
 
-    async fn save_database_key(&self, key: &SecretString) -> Result<()> {
-        *self.database_key.lock().expect("store lock") = Some(key.clone());
+    async fn save_database_key(&self, cache: &str, key: &SecretString) -> Result<()> {
+        self.database_keys
+            .lock()
+            .expect("store lock")
+            .insert(cache.to_owned(), key.clone());
         Ok(())
     }
 
-    async fn delete_database_key(&self) -> Result<()> {
-        *self.database_key.lock().expect("store lock") = None;
+    async fn delete_database_key(&self, cache: &str) -> Result<()> {
+        self.database_keys.lock().expect("store lock").remove(cache);
+        Ok(())
+    }
+
+    async fn load_legacy_database_key(&self) -> Result<Option<SecretString>> {
+        Ok(None)
+    }
+
+    async fn delete_legacy_database_key(&self) -> Result<()> {
         Ok(())
     }
 }
@@ -242,15 +309,32 @@ impl<T: CredentialStore> CredentialStore for std::sync::Arc<T> {
         (**self).delete()
     }
 
-    fn load_database_key(&self) -> impl Future<Output = Result<Option<SecretString>>> + Send {
-        (**self).load_database_key()
+    fn load_database_key(
+        &self,
+        cache: &str,
+    ) -> impl Future<Output = Result<Option<SecretString>>> + Send {
+        (**self).load_database_key(cache)
     }
 
-    fn save_database_key(&self, key: &SecretString) -> impl Future<Output = Result<()>> + Send {
-        (**self).save_database_key(key)
+    fn save_database_key(
+        &self,
+        cache: &str,
+        key: &SecretString,
+    ) -> impl Future<Output = Result<()>> + Send {
+        (**self).save_database_key(cache, key)
     }
 
-    fn delete_database_key(&self) -> impl Future<Output = Result<()>> + Send {
-        (**self).delete_database_key()
+    fn delete_database_key(&self, cache: &str) -> impl Future<Output = Result<()>> + Send {
+        (**self).delete_database_key(cache)
+    }
+
+    fn load_legacy_database_key(
+        &self,
+    ) -> impl Future<Output = Result<Option<SecretString>>> + Send {
+        (**self).load_legacy_database_key()
+    }
+
+    fn delete_legacy_database_key(&self) -> impl Future<Output = Result<()>> + Send {
+        (**self).delete_legacy_database_key()
     }
 }
