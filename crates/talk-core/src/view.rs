@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use talk_api::{Message, Parent, RichObject, RoomType};
 use talk_store::{CachedRoom, OutboxEntry, OutboxState};
 
+use crate::rich::{self, TextSpan};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoomKind {
     OneToOne,
@@ -48,8 +50,12 @@ pub struct MessageView {
     pub author_id: String,
     pub own: bool,
     pub timestamp: i64,
-    // Placeholders such as {mention-user1} are already replaced.
+    // As shown: placeholders such as {mention-user1} replaced, Markdown markers removed.
     pub text: String,
+    // Formatting of `text`: mentions, links, Markdown emphasis and code.
+    pub spans: Vec<TextSpan>,
+    // For the clipboard: as typed, with Markdown and link targets, mentions as names.
+    pub copy_text: String,
     pub system: bool,
     pub deleted: bool,
     pub edited: bool,
@@ -178,6 +184,12 @@ fn render_object(object: &RichObject) -> String {
 }
 
 pub(crate) fn message_view(message: &Message, own_id: &str) -> MessageView {
+    let (text, spans) = rich::format(
+        &message.message,
+        &message.message_parameters,
+        message.markdown,
+        render_object,
+    );
     let mut reactions: Vec<Reaction> = message
         .reactions
         .iter()
@@ -194,7 +206,9 @@ pub(crate) fn message_view(message: &Message, own_id: &str) -> MessageView {
         author_id: message.actor_id.clone(),
         own: message.actor_type == "users" && message.actor_id == own_id,
         timestamp: message.timestamp,
-        text: render_text(&message.message, &message.message_parameters),
+        text,
+        spans,
+        copy_text: render_text(&message.message, &message.message_parameters),
         system: !message.system_message.is_empty(),
         deleted: message.is_deleted(),
         edited: message.last_edit_timestamp.is_some(),

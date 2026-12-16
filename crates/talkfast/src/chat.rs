@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use talk_core::{Command, MentionView, MessageView, PendingMessage, ServerFeatures};
+use talk_core::{Command, MentionView, MessageView, PendingMessage, ServerFeatures, SpanStyle};
 
 use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::mentions::MentionPopup;
@@ -96,15 +96,42 @@ impl ChatItem {
         if view.edited && !view.deleted {
             spoken.push(gettext("edited"));
         }
+        let links = if view.deleted { 0 } else { links(&view).len() };
+        if links > 0 {
+            spoken.push(ngettext_f(
+                "{count} link, open it from the message menu",
+                "{count} links, open them from the message menu",
+                links as u32,
+                &[("count", &links.to_string())],
+            ));
+        }
+        let spans = if view.deleted {
+            Vec::new()
+        } else {
+            view.spans.clone()
+        };
         Rc::new(Self {
             header,
             reply,
-            body: LaidOutText::new(body),
+            body: LaidOutText::new(body, spans),
             footer,
             accessible: spoken.join(". "),
             view,
         })
     }
+}
+
+// Distinct link targets in order of appearance.
+fn links(view: &MessageView) -> Vec<&str> {
+    let mut found: Vec<&str> = Vec::new();
+    for span in &view.spans {
+        if let SpanStyle::Link(url) = &span.style
+            && !found.contains(&url.as_str())
+        {
+            found.push(url);
+        }
+    }
+    found
 }
 
 fn item(object: &glib::Object) -> Rc<ChatItem> {
@@ -707,6 +734,22 @@ impl ChatView {
                 entry(&gettext("Add reaction…"), "row.react", None);
             }
             entry(&gettext("Copy text"), "chat.copy", Some(&target));
+            let links = links(view);
+            if !links.is_empty() {
+                let section = gio::Menu::new();
+                for url in links {
+                    // Menu labels use mnemonics: a literal underscore is written twice.
+                    let shown = shorten(url).replace('_', "__");
+                    let label = gettext_f("Open {link}", &[("link", &shown)]);
+                    let link = gio::MenuItem::new(Some(&label), None);
+                    link.set_action_and_target_value(
+                        Some("chat.open-link"),
+                        Some(&url.to_variant()),
+                    );
+                    section.append_item(&link);
+                }
+                menu.append_section(None, &section);
+            }
         }
         if self.can_edit(view) {
             entry(&gettext("Edit"), "chat.edit", Some(&target));
@@ -730,7 +773,7 @@ impl ChatView {
 
     fn copy_text(&self, id: i64) {
         if let Some(chat_item) = self.find(id) {
-            self.list.clipboard().set_text(&chat_item.view.text);
+            self.list.clipboard().set_text(&chat_item.view.copy_text);
             self.list.announce(
                 &gettext("Message text copied"),
                 gtk::AccessibleAnnouncementPriority::Medium,
@@ -1178,6 +1221,19 @@ fn composer() -> (gtk::Box, gtk::TextView, gtk::Button) {
 
 type MessageAction = fn(&Rc<ChatView>, i64);
 
+fn shorten(url: &str) -> String {
+    const MAX: usize = 50;
+    let shown = url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_start_matches("mailto:");
+    if shown.chars().count() <= MAX {
+        shown.to_owned()
+    } else {
+        format!("{}…", shown.chars().take(MAX - 1).collect::<String>())
+    }
+}
+
 fn age_secs(timestamp: i64) -> i64 {
     glib::real_time() / 1_000_000 - timestamp
 }
@@ -1201,6 +1257,15 @@ pub fn install_actions(chat: &Rc<ChatView>, widget: &impl IsA<gtk::Widget>) {
         });
         group.add_action(&action);
     }
+    let open_link = gio::SimpleAction::new("open-link", Some(glib::VariantTy::STRING));
+    let weak = Rc::downgrade(chat);
+    open_link.connect_activate(move |_, parameter| {
+        if let (Some(chat), Some(url)) = (weak.upgrade(), parameter.and_then(String::from_variant))
+        {
+            crate::login::open_uri(&chat.list, &url);
+        }
+    });
+    group.add_action(&open_link);
     let reply = gio::SimpleAction::new("reply", Some(glib::VariantTy::INT64));
     let weak = Rc::downgrade(chat);
     reply.connect_activate(move |_, parameter| {

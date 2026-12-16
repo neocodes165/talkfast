@@ -6,4 +6,5 @@ src/mentions.rs
 src/new_chat.rs
 src/notify.rs
 src/rooms.rs
+src/text.rs
 src/window.rs

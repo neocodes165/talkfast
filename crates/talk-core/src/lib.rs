@@ -6,6 +6,7 @@ mod config;
 mod context;
 mod messages;
 mod new_chat;
+mod rich;
 mod sync;
 mod view;
 
@@ -15,4 +16,5 @@ pub use messages::{
     AccountInfo, Command, ConnectionState, Event, MentionView, NewChat, NotificationView,
     PersonView, ServerFeatures,
 };
+pub use rich::{SpanStyle, TextSpan};
 pub use view::{MessageView, PendingMessage, Reaction, ReplyPreview, RoomKind, RoomSummary};

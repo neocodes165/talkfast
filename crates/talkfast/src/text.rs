@@ -2,10 +2,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 
+use adw::prelude::{AdwDialogExt, AlertDialogExt};
 use gtk::glib;
 use gtk::pango;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
+use talk_core::{SpanStyle, TextSpan};
 
 // Layouts are kept for the most recently drawn texts only, so memory does not grow
 // with how far the user scrolls. Generously above the ~200 rows GtkListView keeps.
@@ -22,13 +24,15 @@ struct CachedLayout {
 // wrapped GtkLabel on every rebind made scrolling stutter (see spikes/gtk-chat).
 pub struct LaidOutText {
     text: String,
+    spans: Vec<TextSpan>,
     layout: RefCell<Option<CachedLayout>>,
 }
 
 impl LaidOutText {
-    pub fn new(text: String) -> Rc<Self> {
+    pub fn new(text: String, spans: Vec<TextSpan>) -> Rc<Self> {
         Rc::new(Self {
             text,
+            spans,
             layout: RefCell::new(None),
         })
     }
@@ -36,6 +40,55 @@ impl LaidOutText {
     pub fn text(&self) -> &str {
         &self.text
     }
+
+    // Link under a point of the last drawn layout, in widget coordinates.
+    fn link_at(&self, x: f64, y: f64) -> Option<String> {
+        let slot = self.layout.borrow();
+        let layout = &slot.as_ref()?.layout;
+        let scale = f64::from(pango::SCALE);
+        let (inside, index, _) = layout.xy_to_index((x * scale) as i32, (y * scale) as i32);
+        let index = usize::try_from(index).ok()?;
+        if !inside {
+            return None;
+        }
+        self.spans.iter().find_map(|span| match &span.style {
+            SpanStyle::Link(url) if (span.start..span.end).contains(&index) => Some(url.clone()),
+            _ => None,
+        })
+    }
+
+    // A link whose text looks like an address other than its target ([bank.example](evil)).
+    fn disguised(&self, url: &str) -> bool {
+        self.spans.iter().any(|span| match &span.style {
+            SpanStyle::Link(target) if target == url => {
+                let label = self.text[span.start..span.end].trim();
+                let looks_like_address = label.contains("://")
+                    || (label.contains('.') && !label.contains(char::is_whitespace));
+                looks_like_address && label != url
+            }
+            _ => false,
+        })
+    }
+}
+
+// Links are underlined and mentions bold, so neither depends on color alone.
+fn attributes(spans: &[TextSpan]) -> pango::AttrList {
+    let list = pango::AttrList::new();
+    for span in spans {
+        let mut attribute: pango::Attribute = match span.style {
+            SpanStyle::Bold | SpanStyle::Mention => {
+                pango::AttrInt::new_weight(pango::Weight::Bold).into()
+            }
+            SpanStyle::Italic => pango::AttrInt::new_style(pango::Style::Italic).into(),
+            SpanStyle::Code => pango::AttrString::new_family("monospace").into(),
+            SpanStyle::Strike => pango::AttrInt::new_strikethrough(true).into(),
+            SpanStyle::Link(_) => pango::AttrInt::new_underline(pango::Underline::Single).into(),
+        };
+        attribute.set_start_index(span.start as u32);
+        attribute.set_end_index(span.end as u32);
+        list.insert(attribute);
+    }
+    list
 }
 
 thread_local! {
@@ -75,6 +128,9 @@ fn layout_for(widget: &gtk::Widget, text: &Rc<LaidOutText>, width: i32) -> (pang
         _ => {
             let layout = widget.create_pango_layout(Some(&text.text));
             layout.set_wrap(pango::WrapMode::WordChar);
+            if !text.spans.is_empty() {
+                layout.set_attributes(Some(&attributes(&text.spans)));
+            }
             layout
         }
     };
@@ -108,7 +164,56 @@ mod imp {
         type ParentType = gtk::Widget;
     }
 
-    impl ObjectImpl for WrappedText {}
+    impl ObjectImpl for WrappedText {
+        // Mouse users click links in the text; keyboard and screen reader users open
+        // them from the message menu.
+        fn constructed(&self) {
+            self.parent_constructed();
+            let widget = self.obj();
+            let click = gtk::GestureClick::new();
+            click.set_button(gtk::gdk::BUTTON_PRIMARY);
+            click.connect_released(|gesture, presses, x, y| {
+                let Some(widget) = gesture.widget().and_downcast::<super::WrappedText>() else {
+                    return;
+                };
+                if presses == 1
+                    && let Some(url) = widget.link_at(x, y)
+                {
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                    let disguised = widget
+                        .imp()
+                        .text
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|text| text.disguised(&url));
+                    if disguised {
+                        confirm_open(&widget, url);
+                    } else {
+                        crate::login::open_uri(&widget, &url);
+                    }
+                }
+            });
+            widget.add_controller(click);
+            let motion = gtk::EventControllerMotion::new();
+            // The tooltip shows the real target: a link text may look like another address.
+            motion.connect_motion(|motion, x, y| {
+                if let Some(widget) = motion.widget() {
+                    let link = widget
+                        .downcast_ref::<super::WrappedText>()
+                        .and_then(|w| w.link_at(x, y));
+                    widget.set_cursor_from_name(link.is_some().then_some("pointer"));
+                    widget.set_tooltip_text(link.as_deref());
+                }
+            });
+            motion.connect_leave(|motion| {
+                if let Some(widget) = motion.widget() {
+                    widget.set_cursor_from_name(None);
+                    widget.set_tooltip_text(None);
+                }
+            });
+            widget.add_controller(motion);
+        }
+    }
 
     impl WidgetImpl for WrappedText {
         fn request_mode(&self) -> gtk::SizeRequestMode {
@@ -155,7 +260,34 @@ impl Default for WrappedText {
     }
 }
 
+// Shows the real target before opening a link whose text names another address.
+fn confirm_open(widget: &WrappedText, url: String) {
+    let dialog = adw::AlertDialog::new(
+        Some(&crate::i18n::gettext("Open link?")),
+        Some(&crate::i18n::gettext_f(
+            "The link text shows a different address. The link leads to:\n{url}",
+            &[("url", &url)],
+        )),
+    );
+    dialog.set_body_use_markup(false);
+    dialog.add_response("cancel", &crate::i18n::gettext("Cancel"));
+    dialog.add_response("open", &crate::i18n::gettext("Open"));
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let anchor = widget.clone();
+    dialog.connect_response(None, move |_, response| {
+        if response == "open" {
+            crate::login::open_uri(&anchor, &url);
+        }
+    });
+    dialog.present(Some(widget));
+}
+
 impl WrappedText {
+    fn link_at(&self, x: f64, y: f64) -> Option<String> {
+        self.imp().text.borrow().as_ref()?.link_at(x, y)
+    }
+
     pub fn set_text(&self, text: &Rc<LaidOutText>) {
         let mut current = self.imp().text.borrow_mut();
         if current.as_ref().is_some_and(|c| Rc::ptr_eq(c, text)) {
