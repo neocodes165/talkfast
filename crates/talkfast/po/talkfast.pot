@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 15:27+0100\n"
+"POT-Creation-Date: 2026-12-16 10:28+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,61 +71,61 @@ msgstr ""
 msgid "Choose a conversation from the list."
 msgstr ""
 
-#: src/chat.rs:228 src/chat.rs:374
+#: src/chat.rs:228 src/chat.rs:383
 msgid "Conversation"
 msgstr ""
 
-#: src/chat.rs:507
+#: src/chat.rs:516
 msgid "Not sent"
 msgstr ""
 
-#: src/chat.rs:509
+#: src/chat.rs:518
 msgid "Sending…"
 msgstr ""
 
-#: src/chat.rs:519
+#: src/chat.rs:528
 msgid "Retry"
 msgstr ""
 
-#: src/chat.rs:523
+#: src/chat.rs:532
 msgid "Discard"
 msgstr ""
 
-#: src/chat.rs:543
+#: src/chat.rs:552
 #, rust-format
 msgid "Replying to {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:660
+#: src/chat.rs:669
 #, rust-format
 msgid "New message from {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:666
+#: src/chat.rs:675
 #, rust-format
 msgid "{count} new message"
 msgid_plural "{count} new messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:689
+#: src/chat.rs:698
 msgid "Reply"
 msgstr ""
 
-#: src/chat.rs:752
+#: src/chat.rs:761
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
 
-#: src/chat.rs:771
+#: src/chat.rs:780
 msgid "Message"
 msgstr ""
 
-#: src/chat.rs:785
+#: src/chat.rs:794
 msgid "Enter sends, Shift+Enter starts a new line."
 msgstr ""
 
-#: src/chat.rs:796
+#: src/chat.rs:805
 msgid "Send"
 msgstr ""
 
@@ -177,7 +177,7 @@ msgstr ""
 msgid "Open sign-in page again"
 msgstr ""
 
-#: src/login.rs:110 src/window.rs:171
+#: src/login.rs:110 src/window.rs:212
 msgid "Cancel"
 msgstr ""
 
@@ -189,8 +189,102 @@ msgstr ""
 msgid "Please enter server address, login name and app password."
 msgstr ""
 
-#: src/main.rs:71
+#: src/main.rs:123
 msgid "The data folder could not be determined (HOME is not set)."
+msgstr ""
+
+#: src/new_chat.rs:43
+msgid "_Direct message"
+msgstr ""
+
+#: src/new_chat.rs:48
+msgid "_Group conversation"
+msgstr ""
+
+#: src/new_chat.rs:60
+msgid "Kind of conversation"
+msgstr ""
+
+#: src/new_chat.rs:65
+msgid "Your server only allows you to start direct messages."
+msgstr ""
+
+#: src/new_chat.rs:77
+msgid "Group name"
+msgstr ""
+
+#: src/new_chat.rs:86
+msgid "_Search people"
+msgstr ""
+
+#: src/new_chat.rs:92
+msgid "Name or email address"
+msgstr ""
+
+#: src/new_chat.rs:99
+msgid "Search results"
+msgstr ""
+
+#: src/new_chat.rs:105 src/new_chat.rs:305
+msgid "Type a name to search."
+msgstr ""
+
+#: src/new_chat.rs:109
+msgid "Members"
+msgstr ""
+
+#: src/new_chat.rs:164
+msgid "_Create"
+msgstr ""
+
+#: src/new_chat.rs:172
+msgid "Creating conversation"
+msgstr ""
+
+#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:40
+msgid "New Chat"
+msgstr ""
+
+#: src/new_chat.rs:308
+msgid "Searching…"
+msgstr ""
+
+#: src/new_chat.rs:326
+msgid "Nobody found."
+msgstr ""
+
+#: src/new_chat.rs:329
+#, rust-format
+msgid "{count} result"
+msgid_plural "{count} results"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/new_chat.rs:342
+msgid "Search failed."
+msgstr ""
+
+#: src/new_chat.rs:356
+msgid "User group"
+msgstr ""
+
+#: src/new_chat.rs:402
+#, rust-format
+msgid "{name} added"
+msgstr ""
+
+#: src/new_chat.rs:418
+#, rust-format
+msgid "Remove {name}"
+msgstr ""
+
+#: src/new_chat.rs:428
+#, rust-format
+msgid "{name} removed"
+msgstr ""
+
+#: src/new_chat.rs:448
+msgid "Please enter a group name."
 msgstr ""
 
 #: src/notify.rs:31
@@ -200,75 +294,79 @@ msgid_plural "{count} new notifications"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/rooms.rs:50
+#: src/rooms.rs:51
 #, rust-format
 msgid "{count} unread message"
 msgid_plural "{count} unread messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/rooms.rs:57
+#: src/rooms.rs:58
 msgid "you were mentioned"
 msgstr ""
 
-#: src/rooms.rs:155 src/rooms.rs:162 src/rooms.rs:175
+#: src/rooms.rs:156 src/rooms.rs:163 src/rooms.rs:183
 msgid "Conversations"
 msgstr ""
 
-#: src/rooms.rs:166
+#: src/rooms.rs:167
 msgid "Main menu"
 msgstr ""
 
-#: src/rooms.rs:322
+#: src/rooms.rs:173
+msgid "New Chat (Ctrl+N)"
+msgstr ""
+
+#: src/rooms.rs:341
 msgid "Direct conversation"
 msgstr ""
 
-#: src/rooms.rs:323
+#: src/rooms.rs:342
 msgid "Group conversation"
 msgstr ""
 
-#: src/rooms.rs:324
+#: src/rooms.rs:343
 msgid "Public conversation"
 msgstr ""
 
-#: src/rooms.rs:325
+#: src/rooms.rs:344
 msgid "Note to self"
 msgstr ""
 
-#: src/rooms.rs:333
+#: src/rooms.rs:352
 #, rust-format
 msgid "{kind} · read only"
 msgstr ""
 
-#: src/window.rs:31 src/window.rs:172
+#: src/window.rs:41 src/window.rs:213
 msgid "Log out"
 msgstr ""
 
-#: src/window.rs:32
+#: src/window.rs:42
 msgid "Quit"
 msgstr ""
 
-#: src/window.rs:64
+#: src/window.rs:74
 msgid ""
 "No connection to the server. Saved messages are shown; new messages are sent "
 "once the connection is back."
 msgstr ""
 
-#: src/window.rs:73
+#: src/window.rs:83
 msgid "No keyring available"
 msgstr ""
 
-#: src/window.rs:166
+#: src/window.rs:207
 msgid "Log out?"
 msgstr ""
 
-#: src/window.rs:168
+#: src/window.rs:209
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
 msgstr ""
 
-#: src/window.rs:208
+#: src/window.rs:337
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -276,4 +374,9 @@ msgid ""
 "restart TalkFast.\n"
 "\n"
 "Details: {details}"
+msgstr ""
+
+#: src/window.rs:429
+#, rust-format
+msgid "Could not add to the group: {names}"
 msgstr ""

@@ -76,6 +76,15 @@ pub struct SpreedConfig {
     pub chat: ChatConfig,
     #[serde(default)]
     pub signaling: SignalingConfig,
+    #[serde(default)]
+    pub conversations: ConversationsConfig,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ConversationsConfig {
+    // False: the user may only start one-to-one conversations (capabilities.md, 9.0).
+    #[serde(rename = "can-create")]
+    pub can_create: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

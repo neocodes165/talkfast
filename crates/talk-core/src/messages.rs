@@ -52,6 +52,36 @@ pub enum Command {
         token: String,
         message_id: i64,
     },
+    // Answered with PeopleFound for this query.
+    SearchPeople {
+        query: String,
+        include_groups: bool,
+    },
+    // Answered with ChatCreated or ChatCreationFailed.
+    CreateChat(NewChat),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewChat {
+    // Opens the existing conversation when there already is one.
+    OneToOne {
+        user_id: String,
+    },
+    Group {
+        name: String,
+        members: Vec<PersonView>,
+    },
+}
+
+// A user or group from the people search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonView {
+    pub id: String,
+    pub label: String,
+    // `users` or `groups`.
+    pub source: String,
+    // Tells apart people with the same name, e.g. the email address.
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +154,23 @@ pub enum Event {
     Notifications(Vec<NotificationView>),
     // Server-side notification ids that were read or removed elsewhere.
     NotificationsWithdrawn(Vec<i64>),
+    // Sent after login; false: the server only allows one-to-one conversations.
+    ServerFeatures {
+        can_create_groups: bool,
+    },
+    // `query` as sent, so answers to older searches can be dropped.
+    PeopleFound {
+        query: String,
+        result: Result<Vec<PersonView>, String>,
+    },
+    // `not_added`: labels of group members the server refused; the room exists anyway.
+    ChatCreated {
+        token: String,
+        not_added: Vec<String>,
+    },
+    ChatCreationFailed {
+        message: String,
+    },
     Error {
         message: String,
     },

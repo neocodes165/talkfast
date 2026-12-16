@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -8,6 +9,7 @@ use crate::chat::{self, ChatView};
 use crate::i18n::{gettext, gettext_f};
 use crate::login::LoginPage;
 use crate::metrics::{self, Mode};
+use crate::new_chat::NewChatDialog;
 use crate::notify::Notifier;
 use crate::rooms::{RoomList, unread_subtitle};
 
@@ -25,6 +27,9 @@ pub struct Window {
     chat: Rc<ChatView>,
     notifier: Rc<Notifier>,
     dispatch: Dispatch,
+    new_chat: RefCell<Option<Rc<NewChatDialog>>>,
+    // From ServerFeatures; allowed until the server says otherwise.
+    can_create_groups: Cell<bool>,
     // Measurement mode: the startup frame was already reported.
     measured: std::cell::Cell<bool>,
 }
@@ -32,6 +37,7 @@ pub struct Window {
 impl Window {
     pub fn new(app: &adw::Application, dispatch: Dispatch) -> Rc<Self> {
         let menu = gio::Menu::new();
+        menu.append(Some(&gettext("New Chat")), Some("win.new-chat"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
 
@@ -117,6 +123,8 @@ impl Window {
             chat,
             notifier,
             dispatch,
+            new_chat: RefCell::new(None),
+            can_create_groups: Cell::new(true),
             measured: std::cell::Cell::new(false),
         });
         this.install_actions();
@@ -144,6 +152,15 @@ impl Window {
             self.window.add_action(&action);
         }
 
+        let new_chat = gio::SimpleAction::new("new-chat", None);
+        let weak = Rc::downgrade(self);
+        new_chat.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade() {
+                window.open_new_chat();
+            }
+        });
+        self.window.add_action(&new_chat);
+
         // Read markers wait until the window is focused again.
         let weak = Rc::downgrade(self);
         self.window.connect_is_active_notify(move |_| {
@@ -151,6 +168,38 @@ impl Window {
                 window.chat.mark_read_if_visible();
             }
         });
+    }
+
+    fn open_new_chat(self: &Rc<Self>) {
+        // One dialog at a time: events go to the dialog that is open.
+        if self.stack.visible_child_name().as_deref() != Some("main")
+            || self.new_chat.borrow().is_some()
+        {
+            return;
+        }
+        let dialog = NewChatDialog::new(self.dispatch.clone(), self.can_create_groups.get());
+        // Closed by the user: later answers (e.g. a failed creation) go to a toast.
+        let weak = Rc::downgrade(self);
+        dialog.dialog.connect_closed(move |_| {
+            if let Some(window) = weak.upgrade() {
+                window.new_chat.borrow_mut().take();
+            }
+        });
+        dialog.dialog.present(Some(&self.window));
+        *self.new_chat.borrow_mut() = Some(dialog);
+    }
+
+    // The open dialog, without keeping the cell borrowed while it is used.
+    fn new_chat_dialog(&self) -> Option<Rc<NewChatDialog>> {
+        self.new_chat.borrow().clone()
+    }
+
+    fn close_new_chat(&self) {
+        // Taken before closing: the closed handler borrows the cell again.
+        let dialog = self.new_chat.borrow_mut().take();
+        if let Some(dialog) = dialog {
+            dialog.dialog.force_close();
+        }
     }
 
     fn confirm_logout(self: &Rc<Self>) {
@@ -269,6 +318,7 @@ impl Window {
     fn show_login(&self, reason: Option<&str>) {
         // Notifications of the ended session can no longer be followed.
         self.withdraw_notifications();
+        self.close_new_chat();
         self.chat.close();
         self.rooms.clear();
         self.banner.set_revealed(false);
@@ -356,6 +406,35 @@ impl Window {
                     self.notifier.withdraw(app.upcast_ref(), &ids);
                 }
             }
+            Event::ServerFeatures { can_create_groups } => {
+                self.can_create_groups.set(can_create_groups);
+                if let Some(dialog) = self.new_chat_dialog() {
+                    dialog.set_can_create_groups(can_create_groups);
+                }
+            }
+            Event::PeopleFound { query, result } => {
+                if let Some(dialog) = self.new_chat_dialog() {
+                    dialog.people_found(&query, result);
+                }
+            }
+            Event::ChatCreated { token, not_added } => {
+                self.close_new_chat();
+                // A login page in between (session ended): nothing to open.
+                if self.stack.visible_child_name().as_deref() != Some("main") {
+                    return;
+                }
+                self.open_room(&token);
+                if !not_added.is_empty() {
+                    self.toast(&gettext_f(
+                        "Could not add to the group: {names}",
+                        &[("names", &not_added.join(", "))],
+                    ));
+                }
+            }
+            Event::ChatCreationFailed { message } => match self.new_chat_dialog() {
+                Some(dialog) => dialog.creation_failed(&message),
+                None => self.toast(&message),
+            },
             Event::Error { message } => self.toast(&message),
         }
     }

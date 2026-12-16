@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use serde_json::Value;
 use talk_api::{
     Credentials, Fetch, NotificationsPage, OutgoingMessage, Parent, RoomType, SecretString,
     ServerClient, TalkClient,
@@ -45,26 +44,12 @@ fn reference_id(tag: &str) -> String {
     format!("{tag}-{nanos}")
 }
 
-// Creating conversations is not part of talk-api yet (planned for M2).
 async fn create_one_to_one(env: &Env) -> String {
-    let response: Value = reqwest::Client::new()
-        .post(format!("{}/ocs/v2.php/apps/spreed/api/v4/room", env.url))
-        .basic_auth(&env.alice.0, Some(&env.alice.1))
-        .header("OCS-APIRequest", "true")
-        .header("Accept", "application/json")
-        .json(&serde_json::json!({"roomType": 1, "invite": env.bob.0}))
-        .send()
+    client(&env.url, &env.alice)
+        .create_one_to_one(&env.bob.0)
         .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    response["ocs"]["data"]["token"]
-        .as_str()
-        .expect("room token")
-        .to_owned()
+        .expect("1:1-Unterhaltung")
+        .token
 }
 
 fn text(message: &str, reference: &str) -> OutgoingMessage {
@@ -200,4 +185,39 @@ async fn chat_round_trip_against_real_server() {
         }
         other => panic!("Benachrichtigungen erwartet, erhalten: {other:?}"),
     }
+}
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn group_creation_and_people_search_against_real_server() {
+    let env = env();
+    let alice = client(&env.url, &env.alice);
+    let bob = client(&env.url, &env.bob);
+
+    let found = alice.search_people(&env.bob.0, true, 20).await.unwrap();
+    assert!(
+        found
+            .iter()
+            .any(|p| p.id == env.bob.0 && p.source == "users"),
+        "{found:?}"
+    );
+
+    // The one-to-one room is returned again instead of created twice.
+    let first = create_one_to_one(&env).await;
+    assert_eq!(create_one_to_one(&env).await, first);
+
+    let name = reference_id("Gruppe");
+    let group = alice.create_group(&name).await.unwrap();
+    assert_eq!(group.room_type, RoomType::Group);
+    alice
+        .add_participant(&group.token, &env.bob.0, "users")
+        .await
+        .unwrap();
+    let error = alice
+        .add_participant(&group.token, "gibt-es-nicht", "users")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, talk_api::ApiError::NotFound), "{error:?}");
+    let seen_by_bob = bob.room(&group.token).await.unwrap();
+    assert_eq!(seen_by_bob.display_name, name);
 }

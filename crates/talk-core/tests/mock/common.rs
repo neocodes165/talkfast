@@ -90,6 +90,19 @@ pub struct Client {
 }
 
 pub fn start(server: &MockServer, dir: &std::path::Path) -> Client {
+    let client = login(server, dir);
+    client.core.send(Command::OpenRoom {
+        token: TOKEN.into(),
+    });
+    wait_for(&client, "Verlauf", |e| match e {
+        Event::TimelineReset { messages, .. } if !messages.is_empty() => Some(()),
+        _ => None,
+    });
+    client
+}
+
+// Returns right after LoggedIn; later session events are still in the channel.
+pub fn login(server: &MockServer, dir: &std::path::Path) -> Client {
     let (sender, events) = channel();
     let sender = std::sync::Mutex::new(sender);
     let config = CoreConfig {
@@ -119,13 +132,6 @@ pub fn start(server: &MockServer, dir: &std::path::Path) -> Client {
     let client = Client { events, core };
     wait_for(&client, "LoggedIn", |e| {
         matches!(e, Event::LoggedIn { .. }).then_some(())
-    });
-    client.core.send(Command::OpenRoom {
-        token: TOKEN.into(),
-    });
-    wait_for(&client, "Verlauf", |e| match e {
-        Event::TimelineReset { messages, .. } if !messages.is_empty() => Some(()),
-        _ => None,
     });
     client
 }

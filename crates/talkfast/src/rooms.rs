@@ -167,7 +167,14 @@ impl RoomList {
             .tooltip_text(gettext("Main menu"))
             .primary(true)
             .build();
+        let new_chat = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .action_name("win.new-chat")
+            .tooltip_text(gettext("New Chat (Ctrl+N)"))
+            .build();
+        new_chat.update_property(&[gtk::accessible::Property::Label(&gettext("New Chat"))]);
         let header = adw::HeaderBar::builder().title_widget(&title).build();
+        header.pack_start(&new_chat);
         header.pack_end(&menu_button);
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&header);

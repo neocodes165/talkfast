@@ -624,3 +624,89 @@ async fn check_login_uses_an_endpoint_that_needs_a_login() {
         Err(ApiError::Unauthorized)
     ));
 }
+
+#[tokio::test]
+async fn one_to_one_and_group_creation_send_the_documented_fields() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room"))
+        .and(body_json(json!({"roomType": 1, "invite": "bob"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(room("dm1", Value::Null))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room"))
+        .and(body_json(json!({"roomType": 2, "roomName": "Team"})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(ocs(room("grp1", Value::Null))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/ocs/v2.php/apps/spreed/api/v4/room/grp1/participants",
+        ))
+        .and(body_json(
+            json!({"newParticipant": "devs", "source": "groups"}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!([]))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    assert_eq!(client.create_one_to_one("bob").await.unwrap().token, "dm1");
+    assert_eq!(client.create_group("Team").await.unwrap().token, "grp1");
+    client
+        .add_participant("grp1", "devs", "groups")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn unknown_invitee_is_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(ocs_error(404, "")))
+        .mount(&server)
+        .await;
+    let error = client(&server)
+        .create_one_to_one("nobody")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ApiError::NotFound), "{error:?}");
+}
+
+#[tokio::test]
+async fn people_search_asks_for_users_and_optionally_groups() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/core/autocomplete/get"))
+        .and(query_param("search", "bo"))
+        .and(query_param("limit", "20"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!([
+            {"id": "bob", "label": "Bob Test", "icon": "icon-user", "source": "users",
+             "status": "", "subline": "", "shareWithDisplayNameUnique": "bob@example.com"},
+            {"id": "board", "label": "Board", "icon": "icon-group", "source": "groups"}
+        ]))))
+        .mount(&server)
+        .await;
+    let people = client(&server).search_people("bo", true, 20).await.unwrap();
+    assert_eq!(people.len(), 2);
+    assert_eq!(people[0].source, "users");
+    assert_eq!(
+        people[0].share_with_display_name_unique.as_deref(),
+        Some("bob@example.com")
+    );
+    assert_eq!(people[1].share_with_display_name_unique, None);
+    let requests = server.received_requests().await.unwrap();
+    let query = requests[0]
+        .url
+        .query()
+        .unwrap_or_default()
+        .replace("%5B%5D", "[]");
+    assert!(
+        query.contains("shareTypes[]=0") && query.contains("shareTypes[]=1"),
+        "{query}"
+    );
+}

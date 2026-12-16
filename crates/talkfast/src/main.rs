@@ -2,6 +2,7 @@ mod chat;
 mod i18n;
 mod login;
 mod metrics;
+mod new_chat;
 mod notify;
 mod rooms;
 mod text;
@@ -29,6 +30,7 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("win.previous-room", &["<Alt>Up"]);
     app.set_accels_for_action("win.next-room", &["<Alt>Down"]);
+    app.set_accels_for_action("win.new-chat", &["<Control>n"]);
 
     let quit = gtk::gio::SimpleAction::new("quit", None);
     let app_for_quit = app.downgrade();

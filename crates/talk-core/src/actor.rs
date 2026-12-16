@@ -11,6 +11,7 @@ use crate::cache;
 use crate::config::CoreConfig;
 use crate::context::{Ctx, Internal, Sink};
 use crate::messages::{AccountInfo, Command, Event};
+use crate::new_chat;
 use crate::sync::{chat, notifications, outbox, push, rooms};
 
 // Handle to the background core. Runs its own thread with a tokio runtime; the UI
@@ -205,11 +206,13 @@ impl<S: CredentialStore + 'static> Actor<S> {
             tokio::spawn(notifications::run(ctx.clone())),
             tokio::spawn(push::run(ctx.clone())),
         ];
+        let mut requests = JoinSet::new();
+        requests.spawn(new_chat::server_features(ctx.clone()));
         self.session = Some(Session {
             ctx,
             tasks,
             chat: None,
-            requests: JoinSet::new(),
+            requests,
         });
     }
 
@@ -372,6 +375,17 @@ impl<S: CredentialStore + 'static> Actor<S> {
                         ctx.refresh_rooms.notify_one();
                     }
                 });
+            }
+            Command::SearchPeople {
+                query,
+                include_groups,
+            } => {
+                session
+                    .requests
+                    .spawn(new_chat::search(ctx, query, include_groups));
+            }
+            Command::CreateChat(chat) => {
+                session.requests.spawn(new_chat::create(ctx, chat));
             }
             Command::StartBrowserLogin { .. }
             | Command::LoginWithAppPassword { .. }
