@@ -12,7 +12,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="${BIN:-$root/target/release/talkfast}"
 runs="${RUNS:-10}"
-app_id="${APP_ID:-org.example.TalkFast}"
+app_id="${APP_ID:-com.nbarby.TalkFast}"
 
 # A running instance would receive the start as "activate" and the new process would
 # exit at once without measuring.

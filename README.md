@@ -30,7 +30,7 @@ cargo run -p talkfast                           # Sprache folgt dem System (Deut
 LANGUAGE=en cargo run -p talkfast               # Englisch erzwingen
 ```
 
-Voraussetzungen: GTK ≥ 4.14, libadwaita ≥ 1.5, gettext (`msgfmt`) zum Bauen, ein Secret-Service-Schlüsselbund (z. B. GNOME Keyring oder KWallet). Die App speichert ihren Cache unter `$XDG_DATA_HOME/talkfast`. Die App-ID `org.example.TalkFast` ist ein Platzhalter, bis die endgültige ID feststeht.
+Voraussetzungen: GTK ≥ 4.14, libadwaita ≥ 1.5, gettext (`msgfmt`) zum Bauen, ein Secret-Service-Schlüsselbund (z. B. GNOME Keyring oder KWallet). Die App speichert ihren Cache unter `$XDG_DATA_HOME/talkfast`. Die App-ID ist `com.nbarby.TalkFast`.
 
 ### Protokoll
 

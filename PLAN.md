@@ -20,6 +20,7 @@ Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
 | Accounts | Ein Account gleichzeitig |
 | Konversationen starten | 1:1- und Gruppenchats anlegen ist im Scope |
 | Lizenz | GPL-3.0-or-later |
+| App-ID | `com.nbarby.TalkFast` (Domain `nbarby.com`) |
 | Vertrieb | Wird entschieden, sobald die App einen veröffentlichungsreifen Stand hat; Paketierung bis dahin nur für interne Tests |
 
 ## 1. Zusammenfassung und Abgrenzung

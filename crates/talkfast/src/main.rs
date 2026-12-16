@@ -17,9 +17,9 @@ use talk_core::{Core, CoreConfig};
 use crate::i18n::gettext;
 use crate::window::Window;
 
-// Placeholder until the project's reverse-DNS ID is chosen. Changing it later moves
-// the D-Bus name and desktop file; stored logins are not affected.
-const APP_ID: &str = "org.example.TalkFast";
+// Changing it moves the D-Bus name, desktop file and notifications; stored logins and
+// the cache are keyed by "talkfast" and are not affected.
+const APP_ID: &str = "com.nbarby.TalkFast";
 
 fn main() -> glib::ExitCode {
     metrics::init();

@@ -13,7 +13,7 @@ use crate::model::{Generator, Message, MessageModel};
 
 // Placeholder ID under the reserved example.org domain; the real app ID is decided
 // together with the distribution channel.
-const APP_ID: &str = "org.example.TalkFastSpike";
+const APP_ID: &str = "com.nbarby.TalkFastSpike";
 
 const DEFAULT_MESSAGES: usize = 50_000;
 const DEFAULT_INITIAL: usize = 30;
