@@ -1,3 +1,4 @@
+mod attachments;
 mod chat;
 mod i18n;
 mod login;

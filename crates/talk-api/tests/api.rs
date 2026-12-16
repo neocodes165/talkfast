@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talk_api::{
-    ApiError, Credentials, Fetch, NotificationsPage, OutgoingMessage, Parent, RoomType,
-    SecretString, ServerClient, TalkClient,
+    ApiError, Credentials, Fetch, MAX_PREVIEW_BYTES, NotificationsPage, OutgoingMessage, Parent,
+    RoomType, SecretString, ServerClient, TalkClient,
 };
 use wiremock::matchers::{
     basic_auth, body_json, body_string, header, header_exists, method, path, query_param,
@@ -780,4 +780,16 @@ async fn mention_suggestions_use_the_documented_request() {
     assert_eq!(found[0].mention_id.as_deref(), Some("bob"));
     assert_eq!(found[1].mention_id, None);
     assert_eq!(found[1].details.as_deref(), Some("All 2 participants"));
+}
+
+#[tokio::test]
+async fn oversized_previews_are_refused() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/index.php/core/preview"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0u8; MAX_PREVIEW_BYTES + 1]))
+        .mount(&server)
+        .await;
+    let error = client(&server).file_preview("1", 64).await.unwrap_err();
+    assert!(matches!(error, talk_api::ApiError::Decode(_)), "{error:?}");
 }

@@ -185,3 +185,52 @@ async fn mention_suggestions_become_markup() {
     assert_eq!(markup, ["@\"anna maier\"", "@\"andi\"", "@\"all\""]);
     assert_eq!(suggestions[2].detail.as_deref(), Some("All 3 participants"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn previews_are_fetched_once_and_then_served_from_the_cache() {
+    let server = server().await;
+    Mock::given(method("GET"))
+        .and(path("/index.php/core/preview"))
+        .and(query_param("fileId", "244"))
+        .and(query_param("x", "320"))
+        .and(query_param("a", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0x89, b'P', b'N', b'G']))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    for _ in 0..2 {
+        client.core.send(Command::LoadPreview {
+            file_id: "244".into(),
+            etag: "e1".into(),
+            size: 320,
+        });
+        let data = wait_for(&client, "Vorschau", |e| match e {
+            Event::PreviewLoaded { file_id, data, .. } if file_id == "244" => Some(data.clone()),
+            _ => None,
+        });
+        assert_eq!(data.as_slice(), [0x89, b'P', b'N', b'G']);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_preview_is_reported() {
+    let server = server().await;
+    Mock::given(method("GET"))
+        .and(path("/index.php/core/preview"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::LoadPreview {
+        file_id: "9".into(),
+        etag: "e".into(),
+        size: 320,
+    });
+    wait_for(&client, "Vorschau-Fehler", |e| match e {
+        Event::PreviewFailed { file_id, .. } if file_id == "9" => Some(()),
+        _ => None,
+    });
+}

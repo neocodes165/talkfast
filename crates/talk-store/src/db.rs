@@ -125,6 +125,63 @@ impl Db {
         Ok(())
     }
 
+    // Preview of a file at an edge length, if cached for this file version (etag);
+    // marks it as used now.
+    pub fn preview(
+        &self,
+        file_id: &str,
+        size: u32,
+        etag: &str,
+        now: i64,
+    ) -> Result<Option<Vec<u8>>> {
+        let data: Option<Vec<u8>> = self
+            .conn
+            .prepare_cached(
+                "SELECT data FROM preview WHERE file_id = ?1 AND size = ?2 AND etag = ?3",
+            )?
+            .query_row(params![file_id, size, etag], |r| r.get(0))
+            .optional()?;
+        if data.is_some() {
+            self.conn
+                .prepare_cached(
+                    "UPDATE preview SET last_used = ?3 WHERE file_id = ?1 AND size = ?2",
+                )?
+                .execute(params![file_id, size, now])?;
+        }
+        Ok(data)
+    }
+
+    // Stores a preview and drops the least recently used ones above `budget` bytes.
+    pub fn store_preview(
+        &self,
+        file_id: &str,
+        size: u32,
+        etag: &str,
+        data: &[u8],
+        now: i64,
+        budget: i64,
+    ) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT OR REPLACE INTO preview (file_id, size, etag, data, last_used)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![file_id, size, etag, data, now])?;
+        self.conn
+            .prepare_cached(
+                "DELETE FROM preview WHERE rowid IN (
+                     SELECT rowid FROM (
+                         SELECT rowid, SUM(length(data)) OVER (
+                             ORDER BY last_used DESC, rowid DESC
+                         ) AS running
+                         FROM preview
+                     ) WHERE running > ?1
+                 )",
+            )?
+            .execute([budget])?;
+        Ok(())
+    }
+
     pub fn schema_version(&self) -> Result<i64> {
         Ok(self
             .conn

@@ -6,6 +6,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use talk_core::{Command, MentionView, MessageView, PendingMessage, ServerFeatures, SpanStyle};
 
+use crate::attachments::{self, Previews};
 use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::mentions::MentionPopup;
 use crate::text::{LaidOutText, WrappedText, invalidate_layouts};
@@ -93,6 +94,14 @@ impl ChatItem {
                     .join(", "),
             );
         }
+        if !view.deleted {
+            spoken.extend(view.attachments.iter().map(|attachment| {
+                gettext_f(
+                    "Attachment: {file}",
+                    &[("file", &attachments::describe(attachment))],
+                )
+            }));
+        }
         if view.edited && !view.deleted {
             spoken.push(gettext("edited"));
         }
@@ -176,6 +185,7 @@ pub struct ChatView {
     // Keeps the newest message in view while rows are still being measured or added.
     stick_to_bottom: Cell<bool>,
     last_scroll: Cell<f64>,
+    previews: Previews,
 }
 
 impl ChatView {
@@ -292,6 +302,7 @@ impl ChatView {
             flush_scheduled: Cell::new(false),
             stick_to_bottom: Cell::new(true),
             last_scroll: Cell::new(0.0),
+            previews: Previews::default(),
         });
         chat.list
             .set_factory(Some(&row_factory(Rc::downgrade(&chat))));
@@ -423,6 +434,48 @@ impl ChatView {
 
     fn mentions(&self) -> Option<&Rc<MentionPopup>> {
         self.mentions.get()
+    }
+
+    fn preview_for(&self, attachment: &talk_core::Attachment) -> Option<gdk::Texture> {
+        if let Some(texture) = self.previews.get(attachment) {
+            return Some(texture);
+        }
+        if self.previews.should_request(attachment) {
+            (self.dispatch)(Command::LoadPreview {
+                file_id: attachment.file_id.clone(),
+                etag: attachment.etag.clone(),
+                size: attachments::request_size(&self.list),
+            });
+        }
+        None
+    }
+
+    pub fn preview_failed(&self, file_id: &str, etag: &str) {
+        self.previews.failed(file_id, etag);
+    }
+
+    pub fn forget_previews(&self) {
+        self.previews.clear();
+    }
+
+    // Rebinds the rows that show this file.
+    pub fn preview_loaded(&self, file_id: &str, etag: &str, data: &[u8]) {
+        if !self.previews.insert(file_id, etag, data) {
+            return;
+        }
+        for position in 0..self.store.n_items() {
+            let Some(object) = self.store.item(position) else {
+                continue;
+            };
+            if item(&object)
+                .view
+                .attachments
+                .iter()
+                .any(|a| a.file_id == file_id)
+            {
+                self.store.items_changed(position, 1, 1);
+            }
+        }
     }
 
     pub fn show_mentions(&self, token: &str, query: &str, suggestions: Vec<MentionView>) {
@@ -1012,6 +1065,13 @@ fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
         row.append(&top);
         row.append(&reply);
         row.append(&body);
+        row.append(
+            &gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(4)
+                .visible(false)
+                .build(),
+        );
         row.append(&reactions);
         row.append(&footer);
         item.set_child(Some(&row));
@@ -1041,7 +1101,11 @@ fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
             .next_sibling()
             .and_downcast::<WrappedText>()
             .expect("body");
-        let reactions = body
+        let files = body
+            .next_sibling()
+            .and_downcast::<gtk::Box>()
+            .expect("attachments");
+        let reactions = files
             .next_sibling()
             .and_downcast::<gtk::Box>()
             .expect("reactions");
@@ -1070,6 +1134,10 @@ fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
         reply.set_label(chat_item.reply.as_deref().unwrap_or_default());
         reply.set_visible(chat_item.reply.is_some());
         body.set_text(&chat_item.body);
+        body.set_visible(view.deleted || !view.text_is_attachments);
+        attachments::bind(&files, view, |attachment| {
+            chat.upgrade()?.preview_for(attachment)
+        });
         if view.system || view.deleted {
             row.add_css_class("dim-label");
         } else {

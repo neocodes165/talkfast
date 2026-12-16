@@ -17,4 +17,6 @@ pub use messages::{
     PersonView, ServerFeatures,
 };
 pub use rich::{SpanStyle, TextSpan};
-pub use view::{MessageView, PendingMessage, Reaction, ReplyPreview, RoomKind, RoomSummary};
+pub use view::{
+    Attachment, MessageView, PendingMessage, Reaction, ReplyPreview, RoomKind, RoomSummary,
+};

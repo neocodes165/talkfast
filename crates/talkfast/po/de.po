@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 11:46+0100\n"
+"POT-Creation-Date: 2026-12-16 13:33+0100\n"
 "PO-Revision-Date: 2026-12-15 15:00+0100\n"
 "Language-Team: German\n"
 "Language: de\n"
@@ -14,205 +14,219 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/chat.rs:54
+#: src/attachments.rs:151
+msgid "Open in Nextcloud"
+msgstr "In Nextcloud öffnen"
+
+#: src/attachments.rs:153
+#, rust-format
+msgid "Open {file} in Nextcloud"
+msgstr "{file} in Nextcloud öffnen"
+
+#: src/chat.rs:55
 msgid "Reply to a deleted message"
 msgstr "Antwort auf eine gelöschte Nachricht"
 
-#: src/chat.rs:57
+#: src/chat.rs:58
 #, rust-format
 msgid "Reply to {author}: {text}"
 msgstr "Antwort auf {author}: {text}"
 
-#: src/chat.rs:63
+#: src/chat.rs:64
 msgid "Message deleted"
 msgstr "Nachricht gelöscht"
 
-#: src/chat.rs:68 src/chat.rs:97
+#: src/chat.rs:69 src/chat.rs:106
 msgid "edited"
 msgstr "bearbeitet"
 
-#: src/chat.rs:74
+#: src/chat.rs:75
 #, rust-format
 msgid "{author} at {time}: {text}"
 msgstr "{author} um {time}: {text}"
 
-#: src/chat.rs:86
+#: src/chat.rs:87
 #, rust-format
 msgid "{emoji} from {count} person"
 msgid_plural "{emoji} from {count} people"
 msgstr[0] "{emoji} von {count} Person"
 msgstr[1] "{emoji} von {count} Personen"
 
-#: src/chat.rs:102
+#: src/chat.rs:100
+#, rust-format
+msgid "Attachment: {file}"
+msgstr "Anhang: {file}"
+
+#: src/chat.rs:111
 #, rust-format
 msgid "{count} link, open it from the message menu"
 msgid_plural "{count} links, open them from the message menu"
 msgstr[0] "{count} Link, zu öffnen über das Nachrichtenmenü"
 msgstr[1] "{count} Links, zu öffnen über das Nachrichtenmenü"
 
-#: src/chat.rs:188
+#: src/chat.rs:198
 msgid "Messages"
 msgstr "Nachrichten"
 
-#: src/chat.rs:190
+#: src/chat.rs:200
 msgid "Press Enter on a message to reply to it."
 msgstr "Eingabetaste auf einer Nachricht antwortet darauf."
 
-#: src/chat.rs:208
+#: src/chat.rs:218
 msgid "Messages not yet sent"
 msgstr "Noch nicht gesendete Nachrichten"
 
-#: src/chat.rs:218 src/chat.rs:638
+#: src/chat.rs:228 src/chat.rs:691
 msgid "Cancel reply"
 msgstr "Antwort abbrechen"
 
-#: src/chat.rs:241
+#: src/chat.rs:251
 msgid "No conversation selected"
 msgstr "Keine Unterhaltung ausgewählt"
 
-#: src/chat.rs:242
+#: src/chat.rs:252
 msgid "Choose a conversation from the list."
 msgstr "Wähle eine Unterhaltung aus der Liste."
 
-#: src/chat.rs:250
+#: src/chat.rs:260
 msgid "Mark as unread"
 msgstr "Als ungelesen markieren"
 
-#: src/chat.rs:254
+#: src/chat.rs:264
 msgid "Conversation menu"
 msgstr "Menü der Unterhaltung"
 
-#: src/chat.rs:263 src/chat.rs:463
+#: src/chat.rs:273 src/chat.rs:516
 msgid "Conversation"
 msgstr "Unterhaltung"
 
-#: src/chat.rs:601
+#: src/chat.rs:654
 msgid "Not sent"
 msgstr "Nicht gesendet"
 
-#: src/chat.rs:603
+#: src/chat.rs:656
 msgid "Sending…"
 msgstr "Wird gesendet …"
 
-#: src/chat.rs:613
+#: src/chat.rs:666
 msgid "Retry"
 msgstr "Erneut senden"
 
-#: src/chat.rs:617
+#: src/chat.rs:670
 msgid "Discard"
 msgstr "Verwerfen"
 
-#: src/chat.rs:643
+#: src/chat.rs:696
 #, rust-format
 msgid "Replying to {author}: {text}"
 msgstr "Antwort an {author}: {text}"
 
-#: src/chat.rs:732 src/chat.rs:968
+#: src/chat.rs:785 src/chat.rs:1021
 msgid "Reply"
 msgstr "Antworten"
 
-#: src/chat.rs:734
+#: src/chat.rs:787
 msgid "Add reaction…"
 msgstr "Reaktion hinzufügen …"
 
-#: src/chat.rs:736
+#: src/chat.rs:789
 msgid "Copy text"
 msgstr "Text kopieren"
 
-#: src/chat.rs:743
+#: src/chat.rs:796
 #, rust-format
 msgid "Open {link}"
 msgstr "{link} öffnen"
 
-#: src/chat.rs:755
+#: src/chat.rs:808
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: src/chat.rs:758
+#: src/chat.rs:811
 msgid "Delete…"
 msgstr "Löschen …"
 
-#: src/chat.rs:778
+#: src/chat.rs:831
 msgid "Message text copied"
 msgstr "Nachrichtentext kopiert"
 
-#: src/chat.rs:798
+#: src/chat.rs:851
 msgid "Editing message. Enter saves, Escape cancels."
 msgstr "Nachricht wird bearbeitet. Enter speichert, Escape bricht ab."
 
-#: src/chat.rs:801
+#: src/chat.rs:854
 msgid "Cancel editing"
 msgstr "Bearbeiten abbrechen"
 
-#: src/chat.rs:828
+#: src/chat.rs:881
 msgid "Delete message?"
 msgstr "Nachricht löschen?"
 
-#: src/chat.rs:830
+#: src/chat.rs:883
 msgid "The message is deleted for everyone in the conversation."
 msgstr "Die Nachricht wird für alle in der Unterhaltung gelöscht."
 
-#: src/chat.rs:833 src/login.rs:110 src/text.rs:273 src/window.rs:231
+#: src/chat.rs:886 src/login.rs:110 src/text.rs:273 src/window.rs:231
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: src/chat.rs:834
+#: src/chat.rs:887
 msgid "Delete"
 msgstr "Löschen"
 
-#: src/chat.rs:936
+#: src/chat.rs:989
 #, rust-format
 msgid "New message from {author}: {text}"
 msgstr "Neue Nachricht von {author}: {text}"
 
-#: src/chat.rs:942
+#: src/chat.rs:995
 #, rust-format
 msgid "{count} new message"
 msgid_plural "{count} new messages"
 msgstr[0] "{count} neue Nachricht"
 msgstr[1] "{count} neue Nachrichten"
 
-#: src/chat.rs:974
+#: src/chat.rs:1027
 msgid "More actions"
 msgstr "Weitere Aktionen"
 
-#: src/chat.rs:999
+#: src/chat.rs:1052
 msgid "Reactions"
 msgstr "Reaktionen"
 
-#: src/chat.rs:1060
+#: src/chat.rs:1124
 #, rust-format
 msgid "Reply to {author}"
 msgstr "{author} antworten"
 
-#: src/chat.rs:1067
+#: src/chat.rs:1131
 #, rust-format
 msgid "More actions for the message from {author}"
 msgstr "Weitere Aktionen für die Nachricht von {author}"
 
-#: src/chat.rs:1119
+#: src/chat.rs:1187
 #, rust-format
 msgid "{emoji} from {count} person including you, press to remove yours"
 msgid_plural "{emoji} from {count} people including you, press to remove yours"
 msgstr[0] "{emoji} von {count} Person, darunter du, drücken entfernt deine"
 msgstr[1] "{emoji} von {count} Personen, darunter du, drücken entfernt deine"
 
-#: src/chat.rs:1126
+#: src/chat.rs:1194
 #, rust-format
 msgid "{emoji} from {count} person, press to add yours"
 msgid_plural "{emoji} from {count} people, press to add yours"
 msgstr[0] "{emoji} von {count} Person, drücken fügt deine hinzu"
 msgstr[1] "{emoji} von {count} Personen, drücken fügt deine hinzu"
 
-#: src/chat.rs:1177
+#: src/chat.rs:1245
 msgid "Message"
 msgstr "Nachricht"
 
-#: src/chat.rs:1191
+#: src/chat.rs:1259
 msgid "Enter sends, Shift+Enter starts a new line."
 msgstr "Eingabetaste sendet, Umschalt+Eingabetaste beginnt eine neue Zeile."
 
-#: src/chat.rs:1202
+#: src/chat.rs:1270
 msgid "Send"
 msgstr "Senden"
 
@@ -277,7 +291,7 @@ msgstr "Bitte gib die Serveradresse ein."
 msgid "Please enter server address, login name and app password."
 msgstr "Bitte gib Serveradresse, Anmeldename und App-Passwort ein."
 
-#: src/main.rs:124
+#: src/main.rs:125
 msgid "The data folder could not be determined (HOME is not set)."
 msgstr "Der Datenordner konnte nicht bestimmt werden (HOME ist nicht gesetzt)."
 
@@ -491,7 +505,7 @@ msgstr ""
 "Das App-Passwort wird widerrufen und die auf diesem Computer gespeicherten "
 "Nachrichten werden gelöscht."
 
-#: src/window.rs:356
+#: src/window.rs:358
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -506,7 +520,7 @@ msgstr ""
 "\n"
 "Details: {details}"
 
-#: src/window.rs:455
+#: src/window.rs:464
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr "Konnte nicht zur Gruppe hinzugefügt werden: {names}"

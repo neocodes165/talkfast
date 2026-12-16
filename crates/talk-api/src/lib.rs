@@ -9,7 +9,8 @@ mod serde_util;
 mod types;
 
 pub use chat::{
-    ChatPage, MAX_PAGE_SIZE, MAX_POLL_TIMEOUT_SECS, MentionSuggestion, OutgoingMessage,
+    ChatPage, MAX_PAGE_SIZE, MAX_POLL_TIMEOUT_SECS, MAX_PREVIEW_BYTES, MentionSuggestion,
+    OutgoingMessage,
 };
 pub use client::{Credentials, Fetch, ServerClient, TalkClient};
 pub use error::ApiError;

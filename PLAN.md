@@ -277,7 +277,7 @@ Alle OCS-Aufrufe:
 | Teilnehmende hinzufügen | `POST v4/room/{token}/participants` | `newParticipant`, `source` (`users`, `groups` …); für Gruppen beim Anlegen **[Annahme, wie oben prüfen]** |
 | Personensuche | `GET /ocs/v2.php/core/autocomplete/get` | Suche nach Personen und Gruppen für „Neuer Chat“ **[ungeklärt: Parameter, die das Talk-Web-Frontend nutzt; vor M2 prüfen]** |
 | Geteilte Medien | `GET v1/chat/{token}/share/overview` | `rich-object-list-media` (optional) |
-| Datei-Vorschau | `GET /index.php/core/preview?fileId=…&x=…&y=…` | **[ungeklärt]** Endpunkt und Aufbau von `messageParameters` für `file` nicht in der Talk-Doku belegt; in M2 gegen den Server prüfen |
+| Datei-Vorschau | `GET /index.php/core/preview?fileId=…&x=…&y=…&a=1` | Nicht in der Talk-Doku belegt, gegen Talk 25 geprüft: funktioniert mit App-Passwort für Absender und Empfänger. Dateinachrichten haben den Text `{file}` und einen Parameter vom Typ `file` mit `id`, `name`, `size`, `mimetype`, `etag`, `link`, `preview-available`, `width`, `height` (Werte als Strings) |
 | Benachrichtigungen | `GET /ocs/v2.php/apps/notifications/api/v2/notifications` | `If-None-Match` mit ETag → 304; 204 = Polling stark drosseln; Header `X-Nextcloud-User-Status: dnd` → nicht anzeigen |
 | Benachrichtigung löschen | `DELETE …/notifications/{id}` | Wenn der Raum gelesen wurde |
 | Benutzerstatus | `GET /ocs/v2.php/apps/user_status/api/v1/user_status`, `PUT …/user_status/status` | `statusType`: online/away/dnd/invisible/offline |
@@ -517,7 +517,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 | notify_push | Nicht auf jedem Server installiert; liefert keine Chat-Ereignisse; ob Talk `notify_custom` sendet, ist **[ungeklärt]** | Nur als Auslöser für Abrufe nutzen |
 | Mobile-Push-Proxy | Nur FCM/APNs, für Desktop nicht nutzbar | Nicht verwenden |
 | Serverversionen | Felder und Verhalten ändern sich zwischen Talk-Versionen; NC 33 ist ab 2027-02 EOL | Capability-Schalter; CI gegen NC 33/34/35; JSON tolerant parsen (unbekannte Felder ignorieren, optionale Felder) |
-| Dateianhänge | Preview-Endpunkt und `messageParameters`-Format für `file` nicht in der Talk-Doku belegt | In M2 klären; bis dahin Platzhalter mit „Im Browser öffnen“ |
+| Dateianhänge | Preview-Endpunkt und `messageParameters`-Format für `file` nicht in der Talk-Doku belegt; gegen Talk 25 geprüft (Abschnitt 4), kann sich in künftigen Versionen ändern | Felder tolerant lesen; ohne Vorschau bleibt der Button „In Nextcloud öffnen“ |
 | E2E-Verschlüsselung | Talk-Chat ist nicht E2E-verschlüsselt (spreed#1437 offen); Anrufe ggf. schon, nicht relevant | Kein Client-Aufwand; lokalen Cache verschlüsseln (Abschnitt 5) |
 | Federation | 406/422 bei föderierten Räumen ohne passende Capability bzw. bei nicht erreichbarem Remote-Server; Details zu `remoteServer` **[ungeklärt]** | Fehler verständlich anzeigen; Federation-Funktionen erst in M3 |
 | Toolkit-Reife | GTK4: Unschärfe bei Fractional Scaling (offene Bugs); RAM mit GPU-Renderer | M0-Spike mit harten Kriterien; Renderer-Varianten messen; Kern UI-unabhängig halten |

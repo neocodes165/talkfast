@@ -1,6 +1,7 @@
 // Applied in order; the index + 1 is the schema version (PRAGMA user_version).
 // Never edit or reorder a released migration, append a new one instead.
-pub(crate) const MIGRATIONS: &[&str] = &[r#"
+pub(crate) const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -44,4 +45,17 @@ CREATE TABLE outbox (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX outbox_by_room ON outbox (room_token, local_id);
-"#];
+"#,
+    r#"
+-- Image previews of files shared in chats; the oldest used go first above a size limit.
+CREATE TABLE preview (
+    file_id TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    etag TEXT NOT NULL,
+    data BLOB NOT NULL,
+    last_used INTEGER NOT NULL,
+    PRIMARY KEY (file_id, size)
+);
+CREATE INDEX preview_by_use ON preview (last_used);
+"#,
+];

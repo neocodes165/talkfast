@@ -398,6 +398,11 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 rooms::emit_rooms(&ctx).await;
                 session.queue(Action::MarkRead { token, message_id });
             }
+            Command::LoadPreview {
+                file_id,
+                etag,
+                size,
+            } => session.request(actions::load_preview(ctx, file_id, etag, size)),
             Command::SearchMentions { token, query } => {
                 session.request(actions::search_mentions(ctx, token, query));
             }

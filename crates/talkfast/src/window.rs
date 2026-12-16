@@ -339,6 +339,8 @@ impl Window {
         self.withdraw_notifications();
         self.close_new_chat();
         self.chat.close();
+        // Previews of the old session must not be shown to the next account.
+        self.chat.forget_previews();
         self.rooms.clear();
         self.banner.set_revealed(false);
         self.stack.set_visible_child_name("login");
@@ -425,6 +427,13 @@ impl Window {
                     self.notifier.withdraw(app.upcast_ref(), &ids);
                 }
             }
+            Event::PreviewFailed { file_id, etag } => self.chat.preview_failed(&file_id, &etag),
+            Event::PreviewLoaded {
+                file_id,
+                etag,
+                data,
+                ..
+            } => self.chat.preview_loaded(&file_id, &etag, &data),
             Event::MentionsFound {
                 token,
                 query,

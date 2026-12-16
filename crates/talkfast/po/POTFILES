@@ -1,3 +1,4 @@
+src/attachments.rs
 src/chat.rs
 src/i18n.rs
 src/login.rs

@@ -168,3 +168,59 @@ pub(crate) async fn search_mentions(ctx: Arc<Ctx>, token: String, query: String)
         suggestions,
     });
 }
+
+// Bytes of previews kept in the encrypted cache. [Assumption: enough for a few hundred
+// chat images, not taken from a source.]
+const PREVIEW_BUDGET: i64 = 50 * 1024 * 1024;
+
+pub(crate) async fn load_preview(ctx: Arc<Ctx>, file_id: String, etag: String, size: u32) {
+    let now = unix_now();
+    let key = (file_id.clone(), etag.clone());
+    let cached = ctx
+        .store
+        .write(move |db| db.preview(&key.0, size, &key.1, now))
+        .await;
+    let data = match cached {
+        Ok(Some(data)) => data,
+        Ok(None) | Err(_) => {
+            if let Err(error) = &cached {
+                tracing::warn!(%error, "Vorschau-Cache nicht lesbar");
+            }
+            match ctx.client.file_preview(&file_id, size).await {
+                Ok(data) => {
+                    let (id, tag, copy) = (file_id.clone(), etag.clone(), data.clone());
+                    let stored = ctx
+                        .store
+                        .write(move |db| {
+                            db.store_preview(&id, size, &tag, &copy, now, PREVIEW_BUDGET)
+                        })
+                        .await;
+                    if let Err(error) = stored {
+                        tracing::warn!(%error, "Vorschau nicht gespeichert");
+                    }
+                    data
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Vorschau nicht abrufbar");
+                    if matches!(error, ApiError::Unauthorized) {
+                        ctx.handle_error(ApiError::Unauthorized);
+                    }
+                    ctx.emit(Event::PreviewFailed { file_id, etag });
+                    return;
+                }
+            }
+        }
+    };
+    ctx.emit(Event::PreviewLoaded {
+        file_id,
+        etag,
+        size,
+        data: Arc::new(data),
+    });
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}

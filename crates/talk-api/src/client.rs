@@ -275,15 +275,20 @@ impl TalkClient {
 
     pub(crate) fn ocs(&self, method: Method, path: &str) -> Result<RequestBuilder> {
         Ok(self
+            .authenticated(method, path)?
+            .header("OCS-APIRequest", "true")
+            .header(ACCEPT, "application/json"))
+    }
+
+    pub(crate) fn authenticated(&self, method: Method, path: &str) -> Result<RequestBuilder> {
+        Ok(self
             .http
             .client
             .request(method, self.http.url(path)?)
             .basic_auth(
                 &self.credentials.login_name,
                 Some(self.credentials.app_password.expose()),
-            )
-            .header("OCS-APIRequest", "true")
-            .header(ACCEPT, "application/json"))
+            ))
     }
 
     // Failed requests are logged with method, path and status only: the query, headers

@@ -38,7 +38,7 @@ fn cache_is_encrypted_and_needs_the_right_key() {
         db.upsert_rooms(&[room("abc", 10)]).unwrap();
         db.store_messages("abc", &[message("abc", 7, "Geheimer Text", "")])
             .unwrap();
-        assert_eq!(db.schema_version().unwrap(), 1);
+        assert_eq!(db.schema_version().unwrap(), 2);
     }
     let mut raw = std::fs::read(db_path(&dir)).unwrap();
     if let Ok(wal) = std::fs::read(dir.path().join("cache.db-wal")) {
@@ -309,4 +309,22 @@ async fn close_finishes_queued_writes_and_allows_a_fresh_cache() {
     let reopened = Store::open(&path, &key).await.unwrap();
     let rooms = reopened.read(|db| db.rooms()).await.unwrap();
     assert_eq!(rooms.len(), 1);
+}
+
+#[test]
+fn previews_are_kept_per_version_and_within_the_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = DatabaseKey::generate().unwrap();
+    let db = Db::open(&db_path(&dir), &key).unwrap();
+    db.store_preview("1", 320, "e1", &[1; 100], 10, 250)
+        .unwrap();
+    assert_eq!(db.preview("1", 320, "e1", 11).unwrap(), Some(vec![1; 100]));
+    // Another file version is not served from the old preview.
+    assert_eq!(db.preview("1", 320, "e2", 11).unwrap(), None);
+    db.store_preview("2", 320, "e", &[2; 100], 12, 250).unwrap();
+    // File 1 was used at 11, file 2 stored at 12: file 1 is dropped first.
+    db.store_preview("3", 320, "e", &[3; 100], 13, 250).unwrap();
+    assert_eq!(db.preview("1", 320, "e1", 14).unwrap(), None);
+    assert!(db.preview("2", 320, "e", 14).unwrap().is_some());
+    assert!(db.preview("3", 320, "e", 14).unwrap().is_some());
 }

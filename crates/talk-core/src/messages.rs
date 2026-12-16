@@ -84,6 +84,12 @@ pub enum Command {
         token: String,
         query: String,
     },
+    // Answered with PreviewLoaded or PreviewFailed (logged).
+    LoadPreview {
+        file_id: String,
+        etag: String,
+        size: u32,
+    },
 }
 
 // What the server allows, from its capabilities. Defaults for servers that do not
@@ -219,6 +225,18 @@ pub enum Event {
     NotificationsWithdrawn(Vec<i64>),
     // Sent after login.
     ServerFeatures(ServerFeatures),
+    // The preview could not be loaded; it may be asked for again later.
+    PreviewFailed {
+        file_id: String,
+        etag: String,
+    },
+    // Encoded image (PNG or JPEG) as the server sent it.
+    PreviewLoaded {
+        file_id: String,
+        etag: String,
+        size: u32,
+        data: std::sync::Arc<Vec<u8>>,
+    },
     // `token` and `query` as sent, so answers to older searches can be dropped.
     // Empty on errors: the composer just shows no suggestions.
     MentionsFound {

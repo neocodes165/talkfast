@@ -233,3 +233,40 @@ impl TalkClient {
         decode_ocs(Self::send(request).await?).await
     }
 }
+
+// Previews are small images; anything larger is refused instead of held in memory.
+pub const MAX_PREVIEW_BYTES: usize = 4 * 1024 * 1024;
+
+impl TalkClient {
+    // Nextcloud core preview of a file shared in a chat (checked against Talk 25: works
+    // with the app password for sender and recipients). `a=1` keeps the aspect ratio
+    // within the box of `size` × `size` pixels.
+    pub async fn file_preview(&self, file_id: &str, size: u32) -> Result<Vec<u8>> {
+        let request = self
+            .authenticated(Method::GET, "index.php/core/preview")?
+            .header(reqwest::header::ACCEPT, "image/*")
+            .query(&[
+                ("fileId", file_id.to_owned()),
+                ("x", size.to_string()),
+                ("y", size.to_string()),
+                ("a", "1".to_owned()),
+            ]);
+        let mut response = Self::send(request).await?;
+        let too_large = || ApiError::Decode("Vorschau zu groß".to_owned());
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_PREVIEW_BYTES as u64)
+        {
+            return Err(too_large());
+        }
+        // Read in chunks: without Content-Length the limit must hold while reading.
+        let mut data = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if data.len() + chunk.len() > MAX_PREVIEW_BYTES {
+                return Err(too_large());
+            }
+            data.extend_from_slice(&chunk);
+        }
+        Ok(data)
+    }
+}

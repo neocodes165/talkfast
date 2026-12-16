@@ -319,3 +319,68 @@ async fn mentions_are_suggested_sent_and_edited_against_real_server() {
         edited.message
     );
 }
+
+// Uploads a small PNG over WebDAV and shares it into the conversation, as the web
+// client does; the app itself does not upload files yet.
+async fn share_test_image(env: &Env, token: &str) {
+    // 1×1 PNG.
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
+        0x77, 0x53, 0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8,
+        0xcf, 0xc0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let (user, password) = &env.alice;
+    let http = reqwest::Client::new();
+    let name = format!("{}.png", reference_id("bild"));
+    http.put(format!("{}/remote.php/dav/files/{user}/{name}", env.url))
+        .basic_auth(user, Some(password))
+        .body(PNG)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    http.post(format!(
+        "{}/ocs/v2.php/apps/files_sharing/api/v1/shares",
+        env.url
+    ))
+    .basic_auth(user, Some(password))
+    .header("OCS-APIRequest", "true")
+    .form(&[
+        ("shareType", "10"),
+        ("shareWith", token),
+        ("path", &format!("/{name}")),
+    ])
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn shared_files_have_previews_for_recipients_against_real_server() {
+    let env = env();
+    let token = create_one_to_one(&env).await;
+    share_test_image(&env, &token).await;
+    let bob = client(&env.url, &env.bob);
+    let page = match bob.chat_history(&token, None, 10).await.unwrap() {
+        Fetch::Data(page) => page,
+        Fetch::NotModified => panic!("Verlauf leer"),
+    };
+    let file = page
+        .messages
+        .iter()
+        .find_map(|m| {
+            m.message_parameters
+                .get("file")
+                .filter(|_| m.message == "{file}")
+        })
+        .expect("Dateinachricht");
+    assert_eq!(file.object_type, "file");
+    let preview = bob.file_preview(&file.id, 64).await.unwrap();
+    assert!(preview.starts_with(&[0x89, b'P', b'N', b'G']) || preview.starts_with(&[0xff, 0xd8]));
+}

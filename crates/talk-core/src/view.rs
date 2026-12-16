@@ -64,6 +64,97 @@ pub struct MessageView {
     pub edit_text: Option<String>,
     pub reply_to: Option<ReplyPreview>,
     pub reactions: Vec<Reaction>,
+    // Files shared with the message, in order of appearance in the text.
+    pub attachments: Vec<Attachment>,
+    // The text holds nothing but the file names, so it need not be shown twice.
+    pub text_is_attachments: bool,
+}
+
+// A file shared in the chat, from the `file` rich object (format checked against
+// Talk 25; the docs do not describe it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub file_id: String,
+    pub name: String,
+    pub mimetype: String,
+    pub size: Option<u64>,
+    // Opens the file in the Nextcloud web interface.
+    pub link: Option<String>,
+    // Changes with the file content; previews are cached per etag.
+    pub etag: String,
+    pub has_preview: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+// Files in the order their placeholders appear, then files without a placeholder: a
+// share with a caption has the caption as text and the file only as a parameter
+// (checked against Talk 25).
+fn attachments(text: &str, parameters: &HashMap<String, RichObject>) -> Vec<Attachment> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else { break };
+        let key = &after[..close];
+        if let Some(object) = parameters.get(key)
+            && object.object_type == "file"
+            && !found.iter().any(|a: &Attachment| a.file_id == object.id)
+        {
+            found.push(attachment(object));
+        }
+        rest = &after[close + 1..];
+    }
+    let mut unplaced: Vec<(&String, &RichObject)> = parameters
+        .iter()
+        .filter(|(_, object)| object.object_type == "file")
+        .filter(|(_, object)| !found.iter().any(|a| a.file_id == object.id))
+        .collect();
+    unplaced.sort_by_key(|(key, _)| *key);
+    found.extend(unplaced.into_iter().map(|(_, object)| attachment(object)));
+    found
+}
+
+fn attachment(object: &RichObject) -> Attachment {
+    // Talk sends these as strings; numbers are accepted too.
+    let field = |name: &str| {
+        let value = object.extra.get(name)?;
+        value
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| value.as_u64().map(|n| n.to_string()))
+    };
+    Attachment {
+        file_id: object.id.clone(),
+        name: object.name.clone(),
+        mimetype: field("mimetype").unwrap_or_default(),
+        size: field("size").and_then(|s| s.parse().ok()),
+        link: field("link").filter(|l| l.starts_with("https://") || l.starts_with("http://")),
+        etag: field("etag").unwrap_or_default(),
+        has_preview: field("preview-available").as_deref() == Some("yes"),
+        width: field("width").and_then(|s| s.parse().ok()),
+        height: field("height").and_then(|s| s.parse().ok()),
+    }
+}
+
+// True when only file placeholders and whitespace make up the text.
+fn only_files(text: &str, parameters: &HashMap<String, RichObject>) -> bool {
+    let mut rest = text.trim();
+    let mut any = false;
+    while let Some(after) = rest.strip_prefix('{') {
+        let Some(close) = after.find('}') else {
+            return false;
+        };
+        if parameters
+            .get(&after[..close])
+            .is_none_or(|o| o.object_type != "file")
+        {
+            return false;
+        }
+        any = true;
+        rest = after[close + 1..].trim_start();
+    }
+    any && rest.is_empty()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +319,8 @@ pub(crate) fn message_view(message: &Message, own_id: &str) -> MessageView {
             },
         }),
         reactions,
+        attachments: attachments(&message.message, &message.message_parameters),
+        text_is_attachments: only_files(&message.message, &message.message_parameters),
     }
 }
 
@@ -333,6 +426,27 @@ mod tests {
         );
         assert_eq!(mention_markup("a\"b"), None);
         assert_eq!(mention_markup("jörg"), None);
+    }
+
+    #[test]
+    fn file_objects_become_attachments() {
+        let file: RichObject = serde_json::from_value(serde_json::json!({
+            "type": "file", "id": "244", "name": "probe.png", "size": "161",
+            "link": "http://localhost:18080/f/244", "etag": "e", "mimetype": "image/png",
+            "preview-available": "yes", "width": "64", "height": "48"
+        }))
+        .unwrap();
+        let parameters = HashMap::from([("file".to_owned(), file)]);
+        let found = attachments("{file}", &parameters);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].size, Some(161));
+        assert_eq!((found[0].width, found[0].height), (Some(64), Some(48)));
+        assert!(found[0].has_preview);
+        // Caption: the text does not name the file, it is still an attachment.
+        assert_eq!(attachments("Schau mal", &parameters).len(), 1);
+        assert!(only_files(" {file} ", &parameters));
+        assert!(!only_files("Schau mal {file}", &parameters));
+        assert!(!only_files("", &parameters));
     }
 
     #[test]
