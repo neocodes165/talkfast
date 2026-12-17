@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde_json::json;
-use talk_core::{Command, Event};
+use talk_core::{Command, Event, Presence};
 use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -276,4 +276,63 @@ async fn message_search_answers_with_hits_and_errors() {
         _ => None,
     });
     assert!(failed.is_err());
+}
+
+fn status(value: &str) -> serde_json::Value {
+    ocs(json!({"userId": "alice", "status": value, "message": null, "icon": null}))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn status_answers_arrive_in_request_order() {
+    let server = server().await;
+    let route = "/ocs/v2.php/apps/user_status/api/v1/user_status";
+    // The startup read and the first change answer slowly; without ordering, their
+    // answers would arrive after the last change and win.
+    Mock::given(method("GET"))
+        .and(path(route))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(status("online"))
+                .set_delay(Duration::from_millis(400)),
+        )
+        .mount(&server)
+        .await;
+    let change = format!("{route}/status");
+    Mock::given(method("PUT"))
+        .and(path(change.clone()))
+        .and(body_json(json!({"statusType": "away"})))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(status("away"))
+                .set_delay(Duration::from_millis(300)),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(change))
+        .and(body_json(json!({"statusType": "dnd"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(status("dnd")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = start(&server, dir.path());
+    client.core.send(Command::SetStatus(Presence::Away));
+    client.core.send(Command::SetStatus(Presence::DoNotDisturb));
+    let mut seen = Vec::new();
+    while seen.len() < 3 {
+        seen.push(wait_for(&client, "OwnStatus", |event| match event {
+            Event::OwnStatus(presence) => Some(*presence),
+            _ => None,
+        }));
+    }
+    assert_eq!(
+        seen,
+        [
+            Some(Presence::Online),
+            Some(Presence::Away),
+            Some(Presence::DoNotDisturb)
+        ]
+    );
 }

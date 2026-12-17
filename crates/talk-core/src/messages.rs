@@ -1,7 +1,7 @@
 use talk_api::SecretString;
 use url::Url;
 
-use crate::view::{MessageView, PendingMessage, RoomSummary};
+use crate::view::{MessageView, NotificationLevel, PendingMessage, Presence, RoomSummary};
 
 // A Talk notification for the desktop. Title and body are localised by the server
 // in the user's Nextcloud language.
@@ -89,6 +89,13 @@ pub enum Command {
     SearchMessages {
         query: String,
         cursor: Option<String>,
+    },
+    // Answered with OwnStatus; failures as Error.
+    SetStatus(Presence),
+    // The room list follows; failures as Error.
+    SetNotificationLevel {
+        token: String,
+        level: NotificationLevel,
     },
     // Answered with PreviewLoaded or PreviewFailed (logged).
     LoadPreview {
@@ -248,6 +255,9 @@ pub enum Event {
     NotificationsWithdrawn(Vec<i64>),
     // Sent after login.
     ServerFeatures(ServerFeatures),
+    // Own status after login and after SetStatus; None without user_status or when it
+    // could not be read.
+    OwnStatus(Option<Presence>),
     // The preview could not be loaded; it may be asked for again later.
     PreviewFailed {
         file_id: String,

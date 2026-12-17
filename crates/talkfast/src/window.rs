@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use talk_core::{Command, ConnectionState, Event, ServerFeatures};
+use talk_core::{Command, ConnectionState, Event, NotificationLevel, Presence, ServerFeatures};
 
 use crate::chat::{self, ChatView};
 use crate::i18n::{gettext, gettext_f};
@@ -39,6 +39,10 @@ pub struct Window {
     // From the ServerFeatures event; defaults until the server answers.
     features: Cell<ServerFeatures>,
     mark_unread: gio::SimpleAction,
+    // State: the own status as the server reports it (`online`, `away`, ...).
+    status: gio::SimpleAction,
+    // State: the open conversation's level (`default`, `always`, `mentions`, `never`).
+    notification_level: gio::SimpleAction,
     // Measurement mode: the startup frame was already reported.
     measured: std::cell::Cell<bool>,
     unread_listener: RefCell<Option<UnreadListener>>,
@@ -52,6 +56,16 @@ impl Window {
         menu.append(Some(&gettext("New Chat")), Some("win.new-chat"));
         menu.append(Some(&gettext("Go to Conversation")), Some("win.go-to"));
         menu.append(Some(&gettext("Search Messages")), Some("win.search"));
+        let statuses = gio::Menu::new();
+        for (label, target) in [
+            (gettext("Online"), "online"),
+            (gettext("Away"), "away"),
+            (gettext("Do not disturb"), "dnd"),
+            (gettext("Invisible"), "invisible"),
+        ] {
+            statuses.append(Some(&label), Some(&format!("win.status::{target}")));
+        }
+        menu.append_submenu(Some(&gettext("Status")), &statuses);
         menu.append(Some(&gettext("Preferences")), Some("win.preferences"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
@@ -59,6 +73,12 @@ impl Window {
         let login = LoginPage::new(dispatch.clone());
         let chat = ChatView::new(dispatch.clone());
         let notifier = Rc::new(Notifier::default());
+        let notification_level = gio::SimpleAction::new_stateful(
+            "notification-level",
+            Some(glib::VariantTy::STRING),
+            &"".to_variant(),
+        );
+        let level_for_rooms = notification_level.clone();
         let chat_for_rooms = Rc::downgrade(&chat);
         let notifier_for_rooms = Rc::downgrade(&notifier);
         let app_for_rooms = app.downgrade();
@@ -71,6 +91,7 @@ impl Window {
                 if let Some(chat) = chat_for_rooms.upgrade() {
                     chat.open(&room.token, &room.name, &unread_subtitle(room));
                 }
+                level_for_rooms.set_state(&level_name(room).to_variant());
                 if let (Some(notifier), Some(app)) =
                     (notifier_for_rooms.upgrade(), app_for_rooms.upgrade())
                 {
@@ -143,6 +164,12 @@ impl Window {
             search: RefCell::new(None),
             features: Cell::new(ServerFeatures::default()),
             mark_unread: gio::SimpleAction::new("mark-unread", None),
+            status: gio::SimpleAction::new_stateful(
+                "status",
+                Some(glib::VariantTy::STRING),
+                &"".to_variant(),
+            ),
+            notification_level,
             measured: std::cell::Cell::new(false),
             unread_listener: RefCell::new(None),
             tray_available: Cell::new(false),
@@ -218,6 +245,29 @@ impl Window {
             }
         });
         self.window.add_action(&self.mark_unread);
+
+        // The state only changes once the server confirms (OwnStatus, Rooms).
+        let weak = Rc::downgrade(self);
+        self.status.connect_change_state(move |_, value| {
+            if let Some(window) = weak.upgrade()
+                && let Some(presence) = value.and_then(|v| v.str()).and_then(Presence::from_api)
+            {
+                (window.dispatch)(Command::SetStatus(presence));
+            }
+        });
+        self.window.add_action(&self.status);
+
+        let weak = Rc::downgrade(self);
+        self.notification_level
+            .connect_change_state(move |_, value| {
+                if let Some(window) = weak.upgrade()
+                    && let Some(token) = window.chat.token()
+                    && let Some(level) = value.and_then(|v| v.str()).and_then(level_from_name)
+                {
+                    (window.dispatch)(Command::SetNotificationLevel { token, level });
+                }
+            });
+        self.window.add_action(&self.notification_level);
 
         let preferences = gio::SimpleAction::new("preferences", None);
         let weak = Rc::downgrade(self);
@@ -562,6 +612,7 @@ impl Window {
                 self.rooms.focus();
             }
             Event::LoggedOut { warning } => {
+                self.status.set_state(&"".to_variant());
                 self.show_login(None);
                 if let Some(warning) = warning {
                     self.toast(&warning);
@@ -580,6 +631,8 @@ impl Window {
                     && let Some(room) = rooms.iter().find(|r| r.token == token)
                 {
                     self.chat.set_title(&room.name, &unread_subtitle(room));
+                    self.notification_level
+                        .set_state(&level_name(room).to_variant());
                 }
                 let switcher = self.switcher.borrow().clone();
                 if let Some(switcher) = switcher {
@@ -648,6 +701,10 @@ impl Window {
                 query,
                 suggestions,
             } => self.chat.show_mentions(&token, &query, suggestions),
+            Event::OwnStatus(presence) => {
+                self.status
+                    .set_state(&presence.map_or("", Presence::as_api).to_variant());
+            }
             Event::ServerFeatures(features) => {
                 self.features.set(features);
                 self.chat.set_features(features);
@@ -682,4 +739,25 @@ impl Window {
             Event::Error { message } => self.toast(&message),
         }
     }
+}
+
+// The level the menu marks. Default in groups depends on an admin setting the client
+// cannot read, so no entry is marked then.
+fn level_name(room: &talk_core::RoomSummary) -> &'static str {
+    match room.notification_level {
+        NotificationLevel::Default if room.kind == talk_core::RoomKind::OneToOne => "always",
+        NotificationLevel::Default => "",
+        NotificationLevel::Always => "always",
+        NotificationLevel::Mentions => "mentions",
+        NotificationLevel::Never => "never",
+    }
+}
+
+fn level_from_name(name: &str) -> Option<NotificationLevel> {
+    Some(match name {
+        "always" => NotificationLevel::Always,
+        "mentions" => NotificationLevel::Mentions,
+        "never" => NotificationLevel::Never,
+        _ => return None,
+    })
 }

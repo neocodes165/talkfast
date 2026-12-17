@@ -3,9 +3,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use talk_core::{RoomKind, RoomSummary};
+use talk_core::{NotificationLevel, Presence, RoomKind, RoomSummary};
 
-use crate::i18n::{gettext, gettext_f, ngettext_f};
+use crate::i18n::{gettext, ngettext_f};
 
 // Conversation list in the sidebar. Updates replace only changed rows and keep
 // selection and keyboard focus on the same conversation.
@@ -57,6 +57,12 @@ pub fn accessible_label(room: &RoomSummary) -> String {
     if room.mentioned {
         parts.push(gettext("you were mentioned"));
     }
+    if let Some(presence) = room.presence {
+        parts.push(presence_label(presence));
+    }
+    if room.notification_level == NotificationLevel::Never {
+        parts.push(gettext("notifications off"));
+    }
     if let Some(preview) = &room.preview {
         parts.push(one_line(preview));
     }
@@ -89,6 +95,10 @@ impl RoomList {
             text.set_hexpand(true);
             text.append(&name);
             text.append(&preview);
+            let muted = gtk::Image::builder()
+                .icon_name("notifications-disabled-symbolic")
+                .tooltip_text(gettext("Notifications off"))
+                .build();
             let mention = gtk::Label::builder()
                 .label("@")
                 .css_classes(["accent", "heading"])
@@ -105,6 +115,7 @@ impl RoomList {
                 .margin_end(6)
                 .build();
             row.append(&text);
+            row.append(&muted);
             row.append(&mention);
             row.append(&badge);
             item.set_child(Some(&row));
@@ -123,7 +134,11 @@ impl RoomList {
                 .next_sibling()
                 .and_downcast::<gtk::Label>()
                 .expect("preview");
-            let mention = text
+            let muted = text
+                .next_sibling()
+                .and_downcast::<gtk::Image>()
+                .expect("muted");
+            let mention = muted
                 .next_sibling()
                 .and_downcast::<gtk::Label>()
                 .expect("mention");
@@ -138,8 +153,16 @@ impl RoomList {
             } else {
                 name.remove_css_class("heading");
             }
-            preview.set_label(&one_line(room.preview.as_deref().unwrap_or_default()));
-            preview.set_visible(room.preview.is_some());
+            let second_line = match (room.presence, room.preview.as_deref()) {
+                (Some(presence), Some(text)) => {
+                    format!("{} · {}", presence_label(presence), one_line(text))
+                }
+                (Some(presence), None) => presence_label(presence),
+                (None, text) => one_line(text.unwrap_or_default()),
+            };
+            preview.set_visible(!second_line.is_empty());
+            preview.set_label(&second_line);
+            muted.set_visible(room.notification_level == NotificationLevel::Never);
             mention.set_visible(room.mentioned);
             badge.set_label(&room.unread.to_string());
             badge.set_visible(room.unread > 0);
@@ -365,13 +388,30 @@ pub fn kind_label(kind: RoomKind) -> String {
     }
 }
 
-pub fn unread_subtitle(room: &RoomSummary) -> String {
-    let kind = kind_label(room.kind);
-    if room.read_only {
-        gettext_f("{kind} · read only", &[("kind", &kind)])
-    } else {
-        kind
+pub fn presence_label(presence: Presence) -> String {
+    match presence {
+        Presence::Online => gettext("Online"),
+        Presence::Away => gettext("Away"),
+        Presence::Busy => gettext("Busy"),
+        Presence::DoNotDisturb => gettext("Do not disturb"),
+        Presence::Invisible => gettext("Invisible"),
+        Presence::Offline => gettext("Offline"),
     }
+}
+
+pub fn unread_subtitle(room: &RoomSummary) -> String {
+    let mut parts = vec![kind_label(room.kind)];
+    if room.read_only {
+        parts.push(gettext("read only"));
+    }
+    if let Some(presence) = room.presence {
+        parts.push(presence_label(presence));
+    }
+    if let Some(message) = &room.status_message {
+        parts.push(one_line(message));
+    }
+    parts.retain(|p| !p.is_empty());
+    parts.join(" · ")
 }
 
 #[cfg(test)]

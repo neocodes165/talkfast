@@ -14,6 +14,74 @@ pub enum RoomKind {
     Other,
 }
 
+// User status as Nextcloud reports it (user_status app).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Online,
+    Away,
+    Busy,
+    DoNotDisturb,
+    // Only ever the own status; others see an invisible user as offline.
+    Invisible,
+    Offline,
+}
+
+impl Presence {
+    pub fn from_api(status: &str) -> Option<Self> {
+        Some(match status {
+            "online" => Self::Online,
+            "away" => Self::Away,
+            "busy" => Self::Busy,
+            "dnd" => Self::DoNotDisturb,
+            "invisible" => Self::Invisible,
+            "offline" => Self::Offline,
+            _ => return None,
+        })
+    }
+
+    pub fn as_api(self) -> &'static str {
+        match self {
+            Self::Online => "online",
+            Self::Away => "away",
+            Self::Busy => "busy",
+            Self::DoNotDisturb => "dnd",
+            Self::Invisible => "invisible",
+            Self::Offline => "offline",
+        }
+    }
+}
+
+// Per conversation (spreed docs/constants.md, "Participant notification levels").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotificationLevel {
+    // Never set by the user. The server notifies always in one-to-one conversations and
+    // per admin setting in groups (spreed lib/Chat/Notifier.php). It cannot be set back.
+    Default,
+    Always,
+    Mentions,
+    Never,
+}
+
+impl NotificationLevel {
+    pub fn from_api(level: i32) -> Self {
+        match level {
+            1 => Self::Always,
+            2 => Self::Mentions,
+            3 => Self::Never,
+            _ => Self::Default,
+        }
+    }
+
+    pub fn as_api(self) -> i32 {
+        match self {
+            Self::Default => 0,
+            Self::Always => 1,
+            Self::Mentions => 2,
+            Self::Never => 3,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomSummary {
     pub token: String,
@@ -26,6 +94,10 @@ pub struct RoomSummary {
     pub preview: Option<String>,
     pub read_only: bool,
     pub favorite: bool,
+    pub notification_level: NotificationLevel,
+    // The other person's status, one-to-one conversations only.
+    pub presence: Option<Presence>,
+    pub status_message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -363,6 +435,14 @@ pub(crate) fn room_summary(cached: &CachedRoom) -> RoomSummary {
         }),
         read_only: room.is_read_only(),
         favorite: room.is_favorite,
+        notification_level: NotificationLevel::from_api(room.notification_level),
+        presence: matches!(room.room_type, RoomType::OneToOne)
+            .then(|| room.status.as_deref().and_then(Presence::from_api))
+            .flatten(),
+        status_message: matches!(room.room_type, RoomType::OneToOne)
+            .then(|| room.status_message.clone())
+            .flatten()
+            .filter(|m| !m.trim().is_empty()),
     }
 }
 
@@ -463,5 +543,41 @@ mod tests {
             render_text("if (x) { {mention-user1} }", &parameters),
             "if (x) { @Bob }"
         );
+    }
+
+    fn cached(room_type: i32, status: &str, level: i32) -> CachedRoom {
+        CachedRoom {
+            room: serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": room_type, "name": "n", "displayName": "N",
+                "notificationLevel": level, "status": status, "statusMessage": "  ", "lastActivity": 0,
+            }))
+            .unwrap(),
+            local_read_marker: 0,
+        }
+    }
+
+    #[test]
+    fn presence_only_for_one_to_one_and_levels_map() {
+        let direct = room_summary(&cached(1, "dnd", 3));
+        assert_eq!(direct.presence, Some(Presence::DoNotDisturb));
+        assert_eq!(direct.status_message, None);
+        assert_eq!(direct.notification_level, NotificationLevel::Never);
+        let group = room_summary(&cached(2, "online", 0));
+        assert_eq!(group.presence, None);
+        assert_eq!(group.notification_level, NotificationLevel::Default);
+        for presence in [
+            Presence::Online,
+            Presence::Away,
+            Presence::Busy,
+            Presence::DoNotDisturb,
+            Presence::Invisible,
+            Presence::Offline,
+        ] {
+            assert_eq!(Presence::from_api(presence.as_api()), Some(presence));
+        }
+        assert_eq!(Presence::from_api("unbekannt"), None);
+        for level in 0..4 {
+            assert_eq!(NotificationLevel::from_api(level).as_api(), level);
+        }
     }
 }

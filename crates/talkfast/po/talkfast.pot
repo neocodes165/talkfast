@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 15:14+0100\n"
+"POT-Creation-Date: 2026-12-17 11:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -80,7 +80,7 @@ msgstr ""
 msgid "Messages not yet sent"
 msgstr ""
 
-#: src/chat.rs:245 src/chat.rs:820
+#: src/chat.rs:245 src/chat.rs:832
 msgid "Cancel reply"
 msgstr ""
 
@@ -96,153 +96,169 @@ msgstr ""
 msgid "Mark as unread"
 msgstr ""
 
+#: src/chat.rs:280
+msgid "All messages"
+msgstr ""
+
 #: src/chat.rs:281
+msgid "Mentions only"
+msgstr ""
+
+#: src/chat.rs:282
+msgid "Off"
+msgstr ""
+
+#: src/chat.rs:289
+msgid "Notifications"
+msgstr ""
+
+#: src/chat.rs:293
 msgid "Conversation menu"
 msgstr ""
 
-#: src/chat.rs:290 src/chat.rs:541
+#: src/chat.rs:302 src/chat.rs:553
 msgid "Conversation"
 msgstr ""
 
-#: src/chat.rs:636 src/chat.rs:684
+#: src/chat.rs:648 src/chat.rs:696
 msgid "The message is no longer in this conversation."
 msgstr ""
 
-#: src/chat.rs:688
+#: src/chat.rs:700
 msgid "The message is too far back. Scroll up to load older messages."
 msgstr ""
 
-#: src/chat.rs:765
+#: src/chat.rs:777
 msgid "Older messages could not be loaded, so the message was not found."
 msgstr ""
 
-#: src/chat.rs:783
+#: src/chat.rs:795
 msgid "Not sent"
 msgstr ""
 
-#: src/chat.rs:785
+#: src/chat.rs:797
 msgid "Sending…"
 msgstr ""
 
-#: src/chat.rs:795
+#: src/chat.rs:807
 msgid "Retry"
 msgstr ""
 
-#: src/chat.rs:799
+#: src/chat.rs:811
 msgid "Discard"
 msgstr ""
 
-#: src/chat.rs:825
+#: src/chat.rs:837
 #, rust-format
 msgid "Replying to {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:914 src/chat.rs:1154
+#: src/chat.rs:926 src/chat.rs:1166
 msgid "Reply"
 msgstr ""
 
-#: src/chat.rs:916
+#: src/chat.rs:928
 msgid "Add reaction…"
 msgstr ""
 
-#: src/chat.rs:918
+#: src/chat.rs:930
 msgid "Copy text"
 msgstr ""
 
-#: src/chat.rs:925
+#: src/chat.rs:937
 #, rust-format
 msgid "Open {link}"
 msgstr ""
 
-#: src/chat.rs:937
+#: src/chat.rs:949
 msgid "Edit"
 msgstr ""
 
-#: src/chat.rs:940
+#: src/chat.rs:952
 msgid "Delete…"
 msgstr ""
 
-#: src/chat.rs:960
+#: src/chat.rs:972
 msgid "Message text copied"
 msgstr ""
 
-#: src/chat.rs:980
+#: src/chat.rs:992
 msgid "Editing message. Enter saves, Escape cancels."
 msgstr ""
 
-#: src/chat.rs:983
+#: src/chat.rs:995
 msgid "Cancel editing"
 msgstr ""
 
-#: src/chat.rs:1010
+#: src/chat.rs:1022
 msgid "Delete message?"
 msgstr ""
 
-#: src/chat.rs:1012
+#: src/chat.rs:1024
 msgid "The message is deleted for everyone in the conversation."
 msgstr ""
 
-#: src/chat.rs:1015 src/login.rs:110 src/text.rs:273 src/window.rs:367
+#: src/chat.rs:1027 src/login.rs:110 src/text.rs:273 src/window.rs:417
 msgid "Cancel"
 msgstr ""
 
-#: src/chat.rs:1016
+#: src/chat.rs:1028
 msgid "Delete"
 msgstr ""
 
-#: src/chat.rs:1122
+#: src/chat.rs:1134
 #, rust-format
 msgid "New message from {author}: {text}"
 msgstr ""
 
-#: src/chat.rs:1128
+#: src/chat.rs:1140
 #, rust-format
 msgid "{count} new message"
 msgid_plural "{count} new messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:1160
+#: src/chat.rs:1172
 msgid "More actions"
 msgstr ""
 
-#: src/chat.rs:1185
+#: src/chat.rs:1197
 msgid "Reactions"
 msgstr ""
 
-#: src/chat.rs:1257
+#: src/chat.rs:1269
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
 
-#: src/chat.rs:1264
+#: src/chat.rs:1276
 #, rust-format
 msgid "More actions for the message from {author}"
 msgstr ""
 
-#: src/chat.rs:1320
+#: src/chat.rs:1332
 #, rust-format
 msgid "{emoji} from {count} person including you, press to remove yours"
 msgid_plural "{emoji} from {count} people including you, press to remove yours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:1327
+#: src/chat.rs:1339
 #, rust-format
 msgid "{emoji} from {count} person, press to add yours"
 msgid_plural "{emoji} from {count} people, press to add yours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/chat.rs:1378
+#: src/chat.rs:1390
 msgid "Message"
 msgstr ""
 
-#: src/chat.rs:1392
+#: src/chat.rs:1404
 msgid "Enter sends, Shift+Enter starts a new line."
 msgstr ""
 
-#: src/chat.rs:1403
+#: src/chat.rs:1415
 msgid "Send"
 msgstr ""
 
@@ -370,7 +386,7 @@ msgstr ""
 msgid "Creating conversation"
 msgstr ""
 
-#: src/new_chat.rs:182 src/rooms.rs:175 src/window.rs:52
+#: src/new_chat.rs:182 src/rooms.rs:198 src/window.rs:56
 msgid "New Chat"
 msgstr ""
 
@@ -434,37 +450,68 @@ msgstr[1] ""
 msgid "you were mentioned"
 msgstr ""
 
-#: src/rooms.rs:156 src/rooms.rs:163 src/rooms.rs:183 src/switcher.rs:38
+#: src/rooms.rs:64
+msgid "notifications off"
+msgstr ""
+
+#: src/rooms.rs:100
+msgid "Notifications off"
+msgstr ""
+
+#: src/rooms.rs:179 src/rooms.rs:186 src/rooms.rs:206 src/switcher.rs:38
 msgid "Conversations"
 msgstr ""
 
-#: src/rooms.rs:167
+#: src/rooms.rs:190
 msgid "Main menu"
 msgstr ""
 
-#: src/rooms.rs:173
+#: src/rooms.rs:196
 msgid "New Chat (Ctrl+N)"
 msgstr ""
 
-#: src/rooms.rs:360
+#: src/rooms.rs:383
 msgid "Direct conversation"
 msgstr ""
 
-#: src/rooms.rs:361
+#: src/rooms.rs:384
 msgid "Group conversation"
 msgstr ""
 
-#: src/rooms.rs:362
+#: src/rooms.rs:385
 msgid "Public conversation"
 msgstr ""
 
-#: src/rooms.rs:363
+#: src/rooms.rs:386
 msgid "Note to self"
 msgstr ""
 
-#: src/rooms.rs:371
-#, rust-format
-msgid "{kind} · read only"
+#: src/rooms.rs:393 src/window.rs:61
+msgid "Online"
+msgstr ""
+
+#: src/rooms.rs:394 src/window.rs:62
+msgid "Away"
+msgstr ""
+
+#: src/rooms.rs:395
+msgid "Busy"
+msgstr ""
+
+#: src/rooms.rs:396 src/window.rs:63
+msgid "Do not disturb"
+msgstr ""
+
+#: src/rooms.rs:397 src/window.rs:64
+msgid "Invisible"
+msgstr ""
+
+#: src/rooms.rs:398
+msgid "Offline"
+msgstr ""
+
+#: src/rooms.rs:405
+msgid "read only"
 msgstr ""
 
 #: src/search.rs:38
@@ -487,7 +534,7 @@ msgstr ""
 msgid "_Load more results"
 msgstr ""
 
-#: src/search.rs:91 src/window.rs:54
+#: src/search.rs:91 src/window.rs:58
 msgid "Search Messages"
 msgstr ""
 
@@ -534,7 +581,7 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: src/settings.rs:118 src/window.rs:55
+#: src/settings.rs:118 src/window.rs:69
 msgid "Preferences"
 msgstr ""
 
@@ -550,7 +597,7 @@ msgstr ""
 msgid "Enter opens the first conversation, Down moves into the list."
 msgstr ""
 
-#: src/switcher.rs:78 src/window.rs:53
+#: src/switcher.rs:78 src/window.rs:57
 msgid "Go to Conversation"
 msgstr ""
 
@@ -584,7 +631,7 @@ msgstr ""
 msgid "Show TalkFast"
 msgstr ""
 
-#: src/tray.rs:107 src/window.rs:57
+#: src/tray.rs:107 src/window.rs:71
 msgid "Quit"
 msgstr ""
 
@@ -599,49 +646,53 @@ msgid_plural "{count} unread messages, you were mentioned"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/window.rs:56 src/window.rs:368
+#: src/window.rs:68
+msgid "Status"
+msgstr ""
+
+#: src/window.rs:70 src/window.rs:418
 msgid "Log out"
 msgstr ""
 
-#: src/window.rs:89
+#: src/window.rs:110
 msgid ""
 "No connection to the server. Saved messages are shown; new messages are sent "
 "once the connection is back."
 msgstr ""
 
-#: src/window.rs:98
+#: src/window.rs:119
 msgid "No keyring available"
 msgstr ""
 
-#: src/window.rs:308
+#: src/window.rs:358
 msgid "You are no longer in this conversation."
 msgstr ""
 
-#: src/window.rs:362
+#: src/window.rs:412
 msgid "Log out?"
 msgstr ""
 
-#: src/window.rs:364
+#: src/window.rs:414
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
 msgstr ""
 
-#: src/window.rs:501
+#: src/window.rs:551
 msgid "TalkFast keeps running"
 msgstr ""
 
-#: src/window.rs:503
+#: src/window.rs:553
 msgid ""
 "Closing the window keeps TalkFast running in the tray, so you still get "
 "notifications. Quit it with Ctrl+Q or from the tray menu."
 msgstr ""
 
-#: src/window.rs:507
+#: src/window.rs:557
 msgid "Understood"
 msgstr ""
 
-#: src/window.rs:545
+#: src/window.rs:595
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -651,7 +702,7 @@ msgid ""
 "Details: {details}"
 msgstr ""
 
-#: src/window.rs:673
+#: src/window.rs:730
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr ""

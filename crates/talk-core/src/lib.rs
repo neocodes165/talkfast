@@ -18,5 +18,6 @@ pub use messages::{
 };
 pub use rich::{SpanStyle, TextSpan};
 pub use view::{
-    Attachment, MessageView, PendingMessage, Reaction, ReplyPreview, RoomKind, RoomSummary,
+    Attachment, MessageView, NotificationLevel, PendingMessage, Presence, Reaction, ReplyPreview,
+    RoomKind, RoomSummary,
 };

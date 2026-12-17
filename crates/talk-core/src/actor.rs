@@ -232,6 +232,8 @@ impl<S: CredentialStore + 'static> Actor<S> {
         let mut requests = JoinSet::new();
         requests.spawn(new_chat::server_features(ctx.clone()));
         let (actions, queued) = mpsc::unbounded_channel();
+        // Queued like SetStatus, so a slower read cannot overwrite a newer choice.
+        let _session_ended = actions.send(Action::LoadOwnStatus);
         let mut tasks = tasks;
         tasks.push(tokio::spawn(actions::run(ctx.clone(), queued)));
         self.session = Some(Session {
@@ -439,6 +441,10 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 session.queue(Action::Delete { token, message_id });
             }
             Command::MarkUnread { token } => session.queue(Action::MarkUnread { token }),
+            Command::SetNotificationLevel { token, level } => {
+                session.queue(Action::SetNotificationLevel { token, level });
+            }
+            Command::SetStatus(presence) => session.queue(Action::SetStatus(presence)),
             Command::CreateChat(chat) => {
                 session.request(new_chat::create(ctx, chat));
             }

@@ -846,3 +846,40 @@ async fn message_search_reads_hits_and_stops_on_an_empty_page() {
         .unwrap();
     assert_eq!(page.cursor, None);
 }
+
+#[tokio::test]
+async fn user_status_and_notification_level() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ocs/v2.php/apps/user_status/api/v1/user_status"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(ocs_error(404, "No status for the current user")),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(
+            "/ocs/v2.php/apps/user_status/api/v1/user_status/status",
+        ))
+        .and(body_json(json!({"statusType": "dnd"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!({
+            "userId": "alice", "message": null, "icon": null, "status": "dnd",
+            "clearAt": null, "statusIsUserDefined": true
+        }))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ocs/v2.php/apps/spreed/api/v4/room/abc123/notify"))
+        .and(body_json(json!({"level": 3})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ocs(json!([]))))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    assert_eq!(client.user_status().await.unwrap(), None);
+    assert_eq!(client.set_user_status("dnd").await.unwrap().status, "dnd");
+    client.set_notification_level("abc123", 3).await.unwrap();
+}

@@ -222,11 +222,10 @@ Gestaffelt, Auswahl über Capabilities und Erreichbarkeit.
    - Auf `notify_notification` folgt sofort ein Notifications-Abruf plus ein Raumlisten-Delta, entprellt bei ca. 300 ms wie in Wolkenfunk.
    - Das Raumlisten-Polling sinkt dann auf ein Sicherheitsnetz.
    - Chat-Ereignisse liefert notify_push selbst nicht.
-3. **HPB-WebSocket, falls die externe Signalisierung konfiguriert ist** (M2; auf dem Zielserver vorhanden):
-   - Ereignis `roomlist` je Benutzer.
-   - Ereignis `message` mit `chat.refresh` bzw. dem vollen Kommentar bei Feature `chat-relay`.
-   - Tippanzeigen kommen ebenfalls nur über Signalisierung.
-   - **[ungeklärt]** Das Join pro Raum hat Nebenwirkungen auf Präsenz und Benachrichtigungsunterdrückung (siehe Abschnitt 9).
+3. **HPB-WebSocket: zurückgestellt** (geprüft an spreed `main`@01b76dd und nextcloud-spreed-signaling `master`@417d781):
+   - Eine Verbindung nur mit `hello` erhält je Benutzer nur `roomlist`-Ereignisse `invite`/`disinvite`. Nachrichten und Raum-Updates gehen nur an Sitzungen, die dem Raum beigetreten sind (`server/room.go` `publishLocal`, `server/backend_server.go`; spreed `lib/Signaling/Listener.php`).
+   - Ein Beitritt je Raum braucht eine eigene Verbindung und eine Talk-Sitzung. Eine aktive Sitzung unterdrückt Benachrichtigungen für den Raum (spreed `lib/Chat/Notifier.php`, `SESSION_TIMEOUT` 30 s).
+   - Echtzeit für die Raumliste ist damit nicht erreichbar; es bleibt bei notify_push plus Polling. Nutzen hätte HPB nur für den offenen Chat (statt Long-Poll) und für Tippanzeigen.
 4. **Fehlerfall:**
    - Ab ca. 20 s ohne Antwort gilt die Verbindung als veraltet und wird neu aufgebaut.
    - Lücken werden nachgeladen, ab mehr als 500 Nachrichten wird der Cache des Raums verworfen.
@@ -491,7 +490,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 - Erwähnungen mit Autocomplete; Markdown-Grundformatierung, Links, Mentions als Chips.
 - Reaktionen; Bearbeiten und Löschen eigener Nachrichten; Als-ungelesen-markieren.
 - Dateianhänge anzeigen: Vorschau, extern öffnen (Portal OpenURI); Klärung von Preview und `messageParameters`.
-- notify_push-Anbindung und HPB-WebSocket. Beides ist auf dem Zielserver vorhanden und wird dort getestet. Polling bleibt als Fallback für Server ohne beides.
+- notify_push-Anbindung; Polling bleibt als Fallback. HPB-WebSocket zurückgestellt (Abschnitt 3, Sync-Strategie).
 - Tray mit Badge, Single Instance, Autostart (Portal Background).
 - Benutzerstatus setzen; Status in 1:1-Räumen anzeigen; Benachrichtigungsstufe je Raum.
 - Neue Konversation: Dialog „Neuer Chat“ mit Personensuche; 1:1 und Gruppe (Name, Teilnehmende); bestehender 1:1-Chat wird geöffnet statt doppelt angelegt.
@@ -516,7 +515,7 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 | Serverlast und Rate-Limits | Kein dokumentiertes Senden-Rate-Limit; 429 bei Brute-Force-Schutz (z. B. viele 404 auf Raum-Tokens); Polling vieler Clients belastet den Server | Nur den offenen Raum long-pollen; Raumliste per Delta; exponentielles Backoff; bei 429 `Retry-After` beachten **[ungeklärt: ob der Header gesendet wird]**; keine automatischen Wiederholungen auf 404 von Raum-Tokens |
 | Präsenz | Jede Abfrage ohne `noStatusUpdate=1` setzt den Nutzer online | Überall `noStatusUpdate=1`; Online-Status nur bei Aktivität |
 | Benachrichtigungsunterdrückung | **[ungeklärt]** Ob der Server Benachrichtigungen für Räume unterdrückt, in denen der Client per Join „aktiv“ ist, und ob ein Join für reinen Chat nötig ist | MVP ohne Join; in M2 gegen den Server testen |
-| HPB-Signalisierung | Nur auf Servern mit externer Signalisierung; Join pro Raum nötig; Protokoll komplexer | Optional nach notify_push; Fallback immer Polling |
+| HPB-Signalisierung | Liefert ohne Raumbeitritt keine Nachrichten-Ereignisse; Beitritt unterdrückt Benachrichtigungen | Zurückgestellt; höchstens später für den offenen Chat |
 | notify_push | Nicht auf jedem Server installiert; liefert keine Chat-Ereignisse; ob Talk `notify_custom` sendet, ist **[ungeklärt]** | Nur als Auslöser für Abrufe nutzen |
 | Mobile-Push-Proxy | Nur FCM/APNs, für Desktop nicht nutzbar | Nicht verwenden |
 | Serverversionen | Felder und Verhalten ändern sich zwischen Talk-Versionen; NC 33 ist ab 2027-02 EOL | Capability-Schalter; CI gegen NC 33/34/35; JSON tolerant parsen (unbekannte Felder ignorieren, optionale Felder) |

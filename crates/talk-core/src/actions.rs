@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use crate::context::Ctx;
 use crate::messages::{Event, MentionView, SearchHitView, SearchResults};
 use crate::sync::rooms;
-use crate::view::mention_markup;
+use crate::view::{NotificationLevel, Presence, mention_markup};
 
 // Changes are sent one after another: two clicks on the same reaction, or a read
 // marker followed by "mark as unread", must reach the server in the order given.
@@ -36,6 +36,13 @@ pub(crate) enum Action {
     MarkUnread {
         token: String,
     },
+    SetNotificationLevel {
+        token: String,
+        level: NotificationLevel,
+    },
+    // Status requests run in order: the last answer is the server's current state.
+    LoadOwnStatus,
+    SetStatus(Presence),
 }
 
 pub(crate) async fn run(ctx: Arc<Ctx>, mut actions: mpsc::UnboundedReceiver<Action>) {
@@ -64,6 +71,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>, mut actions: mpsc::UnboundedReceiver<Acti
                 }
             }
             Action::MarkUnread { token } => mark_unread(&ctx, token).await,
+            Action::SetNotificationLevel { token, level } => {
+                set_notification_level(&ctx, token, level).await;
+            }
+            Action::LoadOwnStatus => own_status(&ctx).await,
+            Action::SetStatus(presence) => set_status(&ctx, presence).await,
         }
     }
 }
@@ -123,6 +135,61 @@ async fn mark_unread(ctx: &Ctx, token: String) {
         });
     }
     rooms::emit_rooms(ctx).await;
+}
+
+async fn set_notification_level(ctx: &Ctx, token: String, level: NotificationLevel) {
+    if let Err(error) = ctx
+        .client
+        .set_notification_level(&token, level.as_api())
+        .await
+    {
+        fail(
+            ctx,
+            "Die Benachrichtigungen konnten nicht umgestellt werden",
+            error,
+        );
+        return;
+    }
+    let room = match ctx.client.room(&token).await {
+        Ok(room) => room,
+        // Saved on the server; the next room sync shows it.
+        Err(error) => {
+            tracing::debug!(%error, "Raum nach Umstellung nicht abrufbar");
+            return;
+        }
+    };
+    if let Err(error) = ctx.store.write(move |db| db.upsert_rooms(&[room])).await {
+        ctx.emit(Event::Error {
+            message: error.to_string(),
+        });
+    }
+    rooms::emit_rooms(ctx).await;
+}
+
+async fn own_status(ctx: &Ctx) {
+    match ctx.client.user_status().await {
+        Ok(status) => ctx.emit(Event::OwnStatus(
+            status.and_then(|s| Presence::from_api(&s.status)),
+        )),
+        Err(error) => {
+            tracing::debug!(%error, "Eigener Status nicht abrufbar");
+            if matches!(error, ApiError::Unauthorized) {
+                ctx.handle_error(ApiError::Unauthorized);
+            }
+            ctx.emit(Event::OwnStatus(None));
+        }
+    }
+}
+
+async fn set_status(ctx: &Ctx, presence: Presence) {
+    match ctx.client.set_user_status(presence.as_api()).await {
+        Ok(status) => ctx.emit(Event::OwnStatus(Presence::from_api(&status.status))),
+        Err(error) => {
+            fail(ctx, "Der Status konnte nicht gesetzt werden", error);
+            // The UI shows what the server has, not the failed choice.
+            own_status(ctx).await;
+        }
+    }
 }
 
 fn fail(ctx: &Ctx, what: &str, error: ApiError) {

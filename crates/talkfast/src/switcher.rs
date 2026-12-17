@@ -268,7 +268,7 @@ fn matching<'a>(rooms: &'a [RoomSummary], query: &str) -> Vec<&'a RoomSummary> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use talk_core::RoomKind;
+    use talk_core::{NotificationLevel, RoomKind};
 
     fn room(token: &str, name: &str) -> RoomSummary {
         RoomSummary {
@@ -281,6 +281,9 @@ mod tests {
             read_only: false,
             last_activity: 0,
             favorite: false,
+            notification_level: NotificationLevel::Default,
+            presence: None,
+            status_message: None,
         }
     }
 

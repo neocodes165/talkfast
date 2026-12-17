@@ -410,3 +410,25 @@ async fn messages_are_found_by_search_against_real_server() {
     assert_eq!(hit.token, token);
     assert!(hit.text.contains(&word));
 }
+
+#[tokio::test]
+#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+async fn status_and_notification_level_against_real_server() {
+    let env = env();
+    let alice = client(&env.url, &env.alice);
+    let bob = client(&env.url, &env.bob);
+    let token = create_one_to_one(&env).await;
+
+    assert_eq!(alice.set_user_status("away").await.unwrap().status, "away");
+    assert_eq!(alice.user_status().await.unwrap().unwrap().status, "away");
+    let seen = bob.room(&token).await.unwrap();
+    assert_eq!(seen.status.as_deref(), Some("away"));
+    alice.set_user_status("online").await.unwrap();
+
+    alice.set_notification_level(&token, 3).await.unwrap();
+    assert_eq!(alice.room(&token).await.unwrap().notification_level, 3);
+    // Default (0) cannot be set back; 1 is what it means in one-to-one conversations.
+    assert!(alice.set_notification_level(&token, 0).await.is_err());
+    alice.set_notification_level(&token, 1).await.unwrap();
+    assert_eq!(alice.room(&token).await.unwrap().notification_level, 1);
+}

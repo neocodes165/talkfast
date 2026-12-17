@@ -275,6 +275,18 @@ impl ChatView {
         let title = adw::WindowTitle::new("", "");
         let chat_menu = gio::Menu::new();
         chat_menu.append(Some(&gettext("Mark as unread")), Some("win.mark-unread"));
+        let levels = gio::Menu::new();
+        for (label, target) in [
+            (gettext("All messages"), "always"),
+            (gettext("Mentions only"), "mentions"),
+            (gettext("Off"), "never"),
+        ] {
+            levels.append(
+                Some(&label),
+                Some(&format!("win.notification-level::{target}")),
+            );
+        }
+        chat_menu.append_submenu(Some(&gettext("Notifications")), &levels);
         let menu_button = gtk::MenuButton::builder()
             .icon_name("view-more-symbolic")
             .menu_model(&chat_menu)
