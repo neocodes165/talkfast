@@ -70,6 +70,17 @@ msgmerge --update --backup=none po/de.po po/talkfast.pot
 
 Neue Sprachen kommen in `po/LINGUAS`.
 
+### Testpaket bauen
+
+```sh
+scripts/package.sh
+```
+
+Baut in einem Ubuntu-24.04-Container (Docker) das Archiv
+`target/dist/talkfast-<version>-x86_64.tar.gz` mit Prüfsumme. Es läuft auf Ubuntu 24.04
+und neueren Distributionen (GTK 4.14, libadwaita 1.5). Das Archiv enthält `install.sh`,
+das nach `~/.local` installiert, und `uninstall.sh`.
+
 ## Lizenz
 
 GPL-3.0-or-later, siehe [`LICENSE`](LICENSE).

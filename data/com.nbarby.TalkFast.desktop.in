@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TalkFast
+GenericName=Nextcloud Talk Chat
+Comment=Chat client for Nextcloud Talk
+Comment[de]=Chat-Client für Nextcloud Talk
+Exec=@BINDIR@/talkfast
+Icon=internet-chat
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=Nextcloud;Talk;Chat;
+StartupNotify=true
+DBusActivatable=true

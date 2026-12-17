@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=com.nbarby.TalkFast
+Exec=@BINDIR@/talkfast --gapplication-service

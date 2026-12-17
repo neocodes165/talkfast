@@ -23,6 +23,7 @@ Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
 | Lizenz | GPL-3.0-or-later |
 | App-ID | `com.nbarby.TalkFast` (Domain `nbarby.com`) |
 | Vertrieb | Wird entschieden, sobald die App einen veröffentlichungsreifen Stand hat; Paketierung bis dahin nur für interne Tests |
+| Testpaket | Tarball für x86_64, gebaut in Ubuntu 24.04 (läuft auf Ubuntu 24.04 und neuer), verteilt als GitHub Release |
 
 ## 1. Zusammenfassung und Abgrenzung
 

@@ -5,12 +5,22 @@ const DOMAIN: &str = "talkfast";
 // English source strings, translated through gettext (po/<lang>.po). The locale itself
 // is set by GTK during startup, before the first string is looked up.
 pub fn init() {
-    let initialized = bindtextdomain(DOMAIN, env!("TALKFAST_LOCALEDIR"))
+    let initialized = bindtextdomain(DOMAIN, locale_dir())
         .and_then(|_| bind_textdomain_codeset(DOMAIN, "UTF-8"))
         .and_then(|_| textdomain(DOMAIN));
     if let Err(error) = initialized {
         eprintln!("Übersetzungen konnten nicht geladen werden: {error}");
     }
+}
+
+// Installed packages keep translations next to the program (<prefix>/bin/talkfast and
+// <prefix>/share/locale), so the tarball works wherever it is unpacked or installed.
+fn locale_dir() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.parent()?.join("share").join("locale")))
+        .filter(|dir| dir.join("de/LC_MESSAGES/talkfast.mo").is_file())
+        .unwrap_or_else(|| env!("TALKFAST_LOCALEDIR").into())
 }
 
 pub use gettextrs::{gettext, ngettext};
