@@ -1,0 +1,6 @@
+# Release builds use exactly this version, so new compiler or clippy lints do not break a
+# release on their own. Raise it on purpose.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

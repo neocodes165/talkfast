@@ -1,14 +1,23 @@
 #!/bin/sh
-# Builds the test package target/dist/talkfast-<version>-x86_64.tar.gz in an Ubuntu 24.04
-# container, so it runs on Ubuntu 24.04 and newer (glibc 2.39, GTK 4.14, libadwaita 1.5).
-# Needs docker. Cargo's download cache stays in a docker volume between runs.
+# Builds the test package target/dist/talkfast-<label>-x86_64.tar.gz for Ubuntu 24.04 and
+# newer (glibc 2.39, GTK 4.14, libadwaita 1.5).
+#   PACKAGE_LABEL  name part, e.g. the release tag; default: version from Cargo.toml
+#   PACKAGE_NATIVE=1  build on this machine, which must be Ubuntu 24.04 (the GitHub
+#                     release workflow); otherwise in an Ubuntu 24.04 docker container.
 set -eu
 cd "$(dirname "$0")/.."
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-name=talkfast-$version-x86_64
-image=talkfast-build:ubuntu24.04
+label=${PACKAGE_LABEL:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)}
+case $label in
+    "" | *[!A-Za-z0-9._-]*) echo "Ungültige Paketbezeichnung: '$label'" >&2; exit 1 ;;
+esac
+name=talkfast-$label-x86_64
+build_dir=target/ubuntu24.04
 
-docker build -q -t "$image" - <<'DOCKERFILE' >/dev/null
+if [ "${PACKAGE_NATIVE:-0}" = 1 ]; then
+    CARGO_TARGET_DIR=$build_dir cargo build --release --locked -p talkfast
+else
+    image=talkfast-build:ubuntu24.04
+    docker build -q -t "$image" - <<'DOCKERFILE' >/dev/null
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential pkg-config gettext curl ca-certificates \
@@ -18,20 +27,21 @@ RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-too
 ENV PATH=/root/.cargo/bin:$PATH
 DOCKERFILE
 
-# Created here, so it belongs to the user and not to root in the container.
-mkdir -p target/ubuntu24.04
-# Separate target directory: the host build links against newer libraries.
-docker run --rm \
-    -v "$PWD":/src -w /src \
-    -v talkfast-cargo-registry:/root/.cargo/registry \
-    -e CARGO_TARGET_DIR=/src/target/ubuntu24.04 \
-    --user 0 \
-    "$image" sh -c 'cargo build --release --locked -p talkfast; status=$?; chown -R '"$(id -u):$(id -g)"' /src/target/ubuntu24.04; exit $status'
+    # Created here, so it belongs to the user and not to root in the container.
+    mkdir -p "$build_dir"
+    # Separate target directory: the host build links against newer libraries.
+    docker run --rm \
+        -v "$PWD":/src -w /src \
+        -v talkfast-cargo-registry:/root/.cargo/registry \
+        -e CARGO_TARGET_DIR=/src/$build_dir \
+        --user 0 \
+        "$image" sh -c 'cargo build --release --locked -p talkfast; status=$?; chown -R '"$(id -u):$(id -g)"' /src/'"$build_dir"'; exit $status'
+fi
 
 stage=target/dist/$name
 rm -rf "$stage"
 mkdir -p "$stage/bin" "$stage/share"
-install -m755 target/ubuntu24.04/release/talkfast "$stage/bin/talkfast"
+install -m755 "$build_dir/release/talkfast" "$stage/bin/talkfast"
 for po in crates/talkfast/po/*.po; do
     lang=$(basename "$po" .po)
     mkdir -p "$stage/share/locale/$lang/LC_MESSAGES"

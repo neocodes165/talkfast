@@ -1,0 +1,75 @@
+# Builds the test package when a release is published on GitHub and attaches it to that
+# release: talkfast-<tag>-x86_64.tar.gz and its .sha256. Checks run first; if one fails,
+# the release stays without files and GitHub reports the failed run.
+name: Release package
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Dependency build scripts run here, so this job gets no write access.
+    permissions:
+      contents: read
+    env:
+      # Passed through the environment, never pasted into scripts.
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config gettext \
+            libgtk-4-dev libadwaita-1-dev libssl-dev libdbus-1-dev
+
+      - name: Install Rust (version from rust-toolchain.toml)
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy
+
+      - name: Check
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: Build package
+        run: PACKAGE_NATIVE=1 PACKAGE_LABEL="$TAG" scripts/package.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            target/dist/talkfast-*-x86_64.tar.gz
+            target/dist/talkfast-*-x86_64.tar.gz.sha256
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-24.04
+    # The only job that can write: it runs no project or dependency code.
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" \
+            "dist/talkfast-$TAG-x86_64.tar.gz" \
+            "dist/talkfast-$TAG-x86_64.tar.gz.sha256" \
+            --repo "$GITHUB_REPOSITORY" --clobber

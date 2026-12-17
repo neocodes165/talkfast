@@ -79,7 +79,17 @@ scripts/package.sh
 Baut in einem Ubuntu-24.04-Container (Docker) das Archiv
 `target/dist/talkfast-<version>-x86_64.tar.gz` mit Prüfsumme. Es läuft auf Ubuntu 24.04
 und neueren Distributionen (GTK 4.14, libadwaita 1.5). Das Archiv enthält `install.sh`,
-das nach `~/.local` installiert, und `uninstall.sh`.
+das nach `~/.local` installiert, und `uninstall.sh`. `PACKAGE_LABEL=<name>` ersetzt die
+Version im Dateinamen.
+
+### Release veröffentlichen
+
+Die Rust-Version für Releases steht in `rust-toolchain.toml` und wird bewusst angehoben.
+
+Auf GitHub einen Release anlegen und veröffentlichen, z. B. mit dem Tag `v0.1.0-test2`.
+Der Workflow `.github/workflows/release.yml` prüft dann (fmt, clippy, Tests), baut auf
+Ubuntu 24.04 und hängt `talkfast-<tag>-x86_64.tar.gz` mit Prüfsumme an den Release.
+Schlägt ein Schritt fehl, bleibt der Release ohne Dateien.
 
 ## Lizenz
 
