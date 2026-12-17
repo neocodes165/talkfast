@@ -67,6 +67,7 @@ impl Window {
         }
         menu.append_submenu(Some(&gettext("Status")), &statuses);
         menu.append(Some(&gettext("Preferences")), Some("win.preferences"));
+        menu.append(Some(&gettext("Keyboard Shortcuts")), Some("win.shortcuts"));
         menu.append(Some(&gettext("Log out")), Some("win.logout"));
         menu.append(Some(&gettext("Quit")), Some("app.quit"));
 
@@ -192,12 +193,68 @@ impl Window {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
-                if let Some(window) = weak.upgrade() {
+                if let Some(window) = weak.upgrade()
+                    && !window.dialog_open()
+                {
                     window.rooms.activate_relative(delta);
                 }
             });
             self.window.add_action(&action);
         }
+
+        for (name, delta) in [("previous-unread", -1), ("next-unread", 1)] {
+            let action = gio::SimpleAction::new(name, None);
+            let weak = Rc::downgrade(self);
+            action.connect_activate(move |_, _| {
+                if let Some(window) = weak.upgrade()
+                    && !window.dialog_open()
+                {
+                    window.rooms.activate_unread(delta);
+                }
+            });
+            self.window.add_action(&action);
+        }
+        for (name, forward) in [("next-pane", true), ("previous-pane", false)] {
+            let action = gio::SimpleAction::new(name, None);
+            let weak = Rc::downgrade(self);
+            action.connect_activate(move |_, _| {
+                if let Some(window) = weak.upgrade() {
+                    window.cycle_pane(forward);
+                }
+            });
+            self.window.add_action(&action);
+        }
+        let focus_rooms = gio::SimpleAction::new("focus-rooms", None);
+        let weak = Rc::downgrade(self);
+        focus_rooms.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade() {
+                window.show_rooms();
+            }
+        });
+        self.window.add_action(&focus_rooms);
+        let reply = gio::SimpleAction::new("reply-focused", None);
+        let weak = Rc::downgrade(self);
+        reply.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade()
+                && !window.dialog_open()
+                && !window.chat.reply_to_focused()
+            {
+                window.toast(&gettext(
+                    "Move the focus to a message first, then press Ctrl+R.",
+                ));
+            }
+        });
+        self.window.add_action(&reply);
+        let shortcuts = gio::SimpleAction::new("shortcuts", None);
+        let weak = Rc::downgrade(self);
+        shortcuts.connect_activate(move |_, _| {
+            if let Some(window) = weak.upgrade()
+                && window.window.visible_dialog().is_none()
+            {
+                crate::shortcuts::show(&window.window);
+            }
+        });
+        self.window.add_action(&shortcuts);
 
         let new_chat = gio::SimpleAction::new("new-chat", None);
         let weak = Rc::downgrade(self);
@@ -314,6 +371,52 @@ impl Window {
     }
 
     // Dialogs open one at a time; this also covers alerts such as the logout question.
+    // Shortcuts that move focus or switch conversations must not reach behind a modal
+    // dialog: application accelerators still fire while one is shown.
+    fn dialog_open(&self) -> bool {
+        self.window.visible_dialog().is_some()
+    }
+
+    fn show_rooms(&self) {
+        self.split.set_show_content(false);
+        self.rooms.focus();
+    }
+
+    // F6: conversation list → messages → composer, and back with Shift+F6. Without
+    // an open conversation only the list is left.
+    fn cycle_pane(&self, forward: bool) {
+        if self.stack.visible_child_name().as_deref() != Some("main") || self.dialog_open() {
+            return;
+        }
+        if self.chat.token().is_none() {
+            self.show_rooms();
+            return;
+        }
+        // 0 list, 1 messages, 2 composer.
+        let current = if self.rooms.contains_focus() {
+            0
+        } else if self.chat.timeline_has_focus() {
+            1
+        } else {
+            2
+        };
+        let next = if forward {
+            (current + 1) % 3
+        } else {
+            (current + 2) % 3
+        };
+        if next == 0 {
+            self.show_rooms();
+        } else {
+            self.split.set_show_content(true);
+            if next == 1 {
+                self.chat.focus_timeline();
+            } else {
+                self.chat.focus_composer();
+            }
+        }
+    }
+
     fn can_open_dialog(&self) -> bool {
         self.stack.visible_child_name().as_deref() == Some("main")
             && self.window.visible_dialog().is_none()

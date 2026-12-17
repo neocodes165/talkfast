@@ -9,6 +9,7 @@ mod notify;
 mod rooms;
 mod search;
 mod settings;
+mod shortcuts;
 mod switcher;
 mod text;
 mod tray;
@@ -44,6 +45,12 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.search", &["<Control>f"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.preferences", &["<Control>comma"]);
+    app.set_accels_for_action("win.previous-unread", &["<Alt><Shift>Up"]);
+    app.set_accels_for_action("win.next-unread", &["<Alt><Shift>Down"]);
+    app.set_accels_for_action("win.next-pane", &["F6"]);
+    app.set_accels_for_action("win.previous-pane", &["<Shift>F6"]);
+    app.set_accels_for_action("win.reply-focused", &["<Control>r"]);
+    app.set_accels_for_action("win.shortcuts", &["<Control>question"]);
 
     let quit = gtk::gio::SimpleAction::new("quit", None);
     let app_for_quit = app.downgrade();

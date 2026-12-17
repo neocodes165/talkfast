@@ -9,6 +9,7 @@ src/notify.rs
 src/rooms.rs
 src/search.rs
 src/settings.rs
+src/shortcuts.rs
 src/switcher.rs
 src/text.rs
 src/tray.rs

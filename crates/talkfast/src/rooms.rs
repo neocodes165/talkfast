@@ -363,6 +363,41 @@ impl RoomList {
         self.list.emit_by_name::<()>("activate", &[&(next as u32)]);
     }
 
+    // Next room with unread messages in this direction, without wrapping around.
+    pub fn activate_unread(&self, delta: i32) {
+        let target = {
+            let rooms = self.current.borrow();
+            let selected = self.selection.selected();
+            let start = if selected == gtk::INVALID_LIST_POSITION {
+                if delta > 0 { -1 } else { rooms.len() as i32 }
+            } else {
+                selected as i32
+            };
+            let mut position = start + delta;
+            let mut found = None;
+            while position >= 0 && (position as usize) < rooms.len() {
+                let room = &rooms[position as usize];
+                if room.unread > 0 || room.mentioned {
+                    found = Some(position as u32);
+                    break;
+                }
+                position += delta;
+            }
+            found
+        };
+        if let Some(next) = target {
+            self.list.scroll_to(next, gtk::ListScrollFlags::FOCUS, None);
+            self.list.emit_by_name::<()>("activate", &[&next]);
+        }
+    }
+
+    pub fn contains_focus(&self) -> bool {
+        self.list
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| focus.is_ancestor(&self.list))
+    }
+
     pub fn focus(&self) {
         self.focus_pending.set(self.store.n_items() == 0);
         let selected = self.selection.selected();

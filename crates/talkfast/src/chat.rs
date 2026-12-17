@@ -387,6 +387,10 @@ impl ChatView {
                     chat.set_reply(None);
                     glib::Propagation::Stop
                 }
+                gdk::Key::Escape => {
+                    let _no_window = chat.input.activate_action("win.focus-rooms", None);
+                    glib::Propagation::Stop
+                }
                 // Up in an empty composer edits the last own message.
                 gdk::Key::Up if chat.composer_text().is_empty() => {
                     if chat.edit_last_own() {
@@ -461,6 +465,62 @@ impl ChatView {
 
     pub fn message_count(&self) -> u32 {
         self.store.n_items()
+    }
+
+    // Focuses the newest message, so arrow keys move through the history.
+    pub fn focus_timeline(&self) {
+        let count = self.store.n_items();
+        if count == 0 {
+            self.input.grab_focus();
+        } else {
+            self.list
+                .scroll_to(count - 1, gtk::ListScrollFlags::FOCUS, None);
+        }
+    }
+
+    pub fn focus_composer(&self) {
+        self.input.grab_focus();
+    }
+
+    pub fn timeline_has_focus(&self) -> bool {
+        self.focus_widget()
+            .is_some_and(|focus| focus.is_ancestor(&self.list))
+    }
+
+    fn focus_widget(&self) -> Option<gtk::Widget> {
+        self.list.root()?.focus()
+    }
+
+    // Ctrl+R: reply to the message whose row (or a button in it) has the focus.
+    pub fn reply_to_focused(&self) -> bool {
+        let Some(mut widget) = self.focus_widget() else {
+            return false;
+        };
+        let list = self.list.upcast_ref::<gtk::Widget>();
+        loop {
+            if &widget == list {
+                return false;
+            }
+            for candidate in [Some(widget.clone()), widget.first_child()]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(id) = candidate
+                    .widget_name()
+                    .strip_prefix(MESSAGE_PREFIX)
+                    .and_then(|id| id.parse::<i64>().ok())
+                {
+                    return self
+                        .list
+                        .activate_action("chat.reply", Some(&id.to_variant()))
+                        .is_ok();
+                }
+            }
+            let Some(parent) = widget.parent() else {
+                return false;
+            };
+            widget = parent;
+        }
     }
 
     pub fn token(&self) -> Option<String> {
@@ -1270,6 +1330,12 @@ fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
         reply_button.update_property(&[gtk::accessible::Property::Label(&reply_text)]);
         // Deleted messages have no actions left: no button that opens nothing.
         more.set_visible(!view.system && !view.deleted);
+        // Found by Ctrl+R through the focused row.
+        if replyable {
+            row.set_widget_name(&format!("{MESSAGE_PREFIX}{}", view.id));
+        } else {
+            row.set_widget_name("");
+        }
         // Read by the popup function and the row actions.
         more.set_widget_name(&view.id.to_string());
         more.update_property(&[gtk::accessible::Property::Label(&gettext_f(
@@ -1298,6 +1364,8 @@ fn row_factory(chat: std::rc::Weak<ChatView>) -> gtk::SignalListItemFactory {
     });
     factory
 }
+
+const MESSAGE_PREFIX: &str = "message:";
 
 fn message_id(widget: &impl IsA<gtk::Widget>) -> i64 {
     widget.as_ref().widget_name().parse().unwrap_or_default()
