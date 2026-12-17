@@ -44,7 +44,7 @@ struct Options {
 fn parse_count(value: Option<String>, flag: &str) -> Result<usize, String> {
     value
         .and_then(|v| v.parse().ok())
-        .ok_or_else(|| format!("{flag} erwartet eine Zahl"))
+        .ok_or_else(|| format!("{flag} expects a number"))
 }
 
 fn parse_args() -> Result<Options, String> {
@@ -72,7 +72,7 @@ fn parse_args() -> Result<Options, String> {
                 options.scroll_seconds = args
                     .next()
                     .and_then(|v| v.parse().ok())
-                    .ok_or("--scroll-seconds erwartet eine Zahl")?;
+                    .ok_or("--scroll-seconds expects a number")?;
             }
             "--scroll-speed" => {
                 options.scroll_speed = args
@@ -97,12 +97,12 @@ fn main() -> glib::ExitCode {
     };
 
     if let Err(error) = gtk::init() {
-        eprintln!("GTK konnte nicht initialisiert werden: {error}");
+        eprintln!("GTK could not be initialized: {error}");
         return glib::ExitCode::FAILURE;
     }
     metrics::phase("gtk_init", main_start);
     if let Err(error) = adw::init() {
-        eprintln!("libadwaita konnte nicht initialisiert werden: {error}");
+        eprintln!("libadwaita could not be initialized: {error}");
         return glib::ExitCode::FAILURE;
     }
     metrics::phase("adw_init", main_start);

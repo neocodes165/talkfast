@@ -17,7 +17,7 @@ app_id="${APP_ID:-com.nbarby.TalkFast}"
 # A running instance would receive the start as "activate" and the new process would
 # exit at once without measuring.
 if gdbus introspect --session --dest "$app_id" --object-path / >/dev/null 2>&1; then
-    echo "TalkFast läuft bereits ($app_id). Bitte zuerst beenden." >&2
+    echo "TalkFast is already running ($app_id). Quit it first." >&2
     exit 1
 fi
 
@@ -34,15 +34,15 @@ startup() {
         t0=$(date +%s%N)
         out=$(TALKFAST_MEASURE=startup timeout 30 "$bin" 2>/dev/null) || true
         if grep -q '^logged_in=false' <<<"$out"; then
-            echo "Nicht angemeldet: zuerst in der App anmelden." >&2
+            echo "Not signed in: sign in to the app first." >&2
             exit 1
         fi
         if grep -q '^error=' <<<"$out"; then
-            echo "Lauf $i: $(sed -n 's/^error=//p' <<<"$out")" >&2
+            echo "Run $i: $(sed -n 's/^error=//p' <<<"$out")" >&2
             exit 1
         fi
         if ! grep -q '^rooms_frame_epoch_ns=' <<<"$out"; then
-            echo "Lauf $i: keine Raumliste innerhalb von 30 s (leeres Konto oder Fenster nicht sichtbar?)" >&2
+            echo "Run $i: no room list within 30 s (empty account or window not visible?)" >&2
             exit 1
         fi
         {
@@ -71,7 +71,7 @@ idle() {
         pid=$!
         sleep 1
         if ! kill -0 "$pid" 2>/dev/null; then
-            echo "TalkFast hat sich sofort beendet (renderer=$renderer)." >&2
+            echo "TalkFast exited right away (renderer=$renderer)." >&2
             exit 1
         fi
         if [ -n "$room" ]; then

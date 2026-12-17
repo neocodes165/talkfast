@@ -302,16 +302,16 @@ impl TalkClient {
             Ok(response) => response,
             Err(error) => {
                 let error = error.without_url();
-                tracing::warn!(%method, %path, %error, "Anfrage fehlgeschlagen");
+                tracing::warn!(%method, %path, %error, "Request failed");
                 return Err(error.into());
             }
         };
         let status = response.status();
         if status.is_success() || status == StatusCode::NOT_MODIFIED {
-            tracing::debug!(%method, %path, status = status.as_u16(), "Anfrage beantwortet");
+            tracing::debug!(%method, %path, status = status.as_u16(), "Request answered");
             return Ok(response);
         }
-        tracing::warn!(%method, %path, status = status.as_u16(), "Server lehnt Anfrage ab");
+        tracing::warn!(%method, %path, status = status.as_u16(), "Server rejected the request");
         Err(error_for(response).await)
     }
 

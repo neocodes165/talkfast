@@ -43,7 +43,7 @@ impl Previews {
         let texture = match gdk::Texture::from_bytes(&glib::Bytes::from(data)) {
             Ok(texture) => texture,
             Err(error) => {
-                tracing::warn!(%error, "Vorschau nicht lesbar");
+                tracing::warn!(%error, "Preview not readable");
                 return false;
             }
         };

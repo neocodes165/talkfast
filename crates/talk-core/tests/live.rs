@@ -12,7 +12,7 @@ use talk_auth::{CredentialStore, MemoryStore};
 use talk_core::{Command, Core, CoreConfig, Event, SyncIntervals};
 
 fn var(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{name} fehlt, siehe Kopfkommentar"))
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is missing, see the header comment"))
 }
 
 async fn ocs(method: reqwest::Method, path: &str, user: &(String, String), body: Value) -> Value {
@@ -84,7 +84,7 @@ fn wait_for<T>(client: &Client, what: &str, mut pick: impl FnMut(&Event) -> Opti
                     return value;
                 }
             }
-            Err(_) => panic!("Zeitüberschreitung beim Warten auf {what}"),
+            Err(_) => panic!("timed out waiting for {what}"),
         }
     }
 }
@@ -101,7 +101,7 @@ async fn login(client: &Client, user: &(String, String)) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn two_cores_chat_mark_read_restart_and_logout() {
     let alice_user = (var("TALKFAST_IT_USER"), var("TALKFAST_IT_PASSWORD"));
     let bob_user = (var("TALKFAST_IT_USER2"), var("TALKFAST_IT_PASSWORD2"));
@@ -196,7 +196,7 @@ async fn two_cores_chat_mark_read_restart_and_logout() {
     });
     // Message and notification arrive in either order.
     let (mut notified, mut mentioned) = (None, None);
-    wait_for(&bob, "Erwähnung und Benachrichtigung bei Bob", |e| {
+    wait_for(&bob, "mention and notification for Bob", |e| {
         match e {
             Event::Notifications(items) => {
                 notified = items
@@ -222,7 +222,7 @@ async fn two_cores_chat_mark_read_restart_and_logout() {
         token: token.clone(),
         message_id: mentioned.id,
     });
-    let withdrawn = wait_for(&bob, "zurückgezogene Benachrichtigung", |e| match e {
+    let withdrawn = wait_for(&bob, "withdrawn notification", |e| match e {
         Event::NotificationsWithdrawn(ids) => Some(ids.clone()),
         _ => None,
     });

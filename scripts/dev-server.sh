@@ -22,7 +22,7 @@ random_password() {
 up() {
     if docker container inspect "$name" >/dev/null 2>&1; then
         docker start "$name" >/dev/null
-        echo "Container $name läuft bereits bzw. wurde gestartet: http://localhost:$port"
+        echo "Container $name is running or was started: http://localhost:$port"
         return
     fi
     local admin_password alice_password bob_password
@@ -37,14 +37,14 @@ up() {
         -e NEXTCLOUD_TRUSTED_DOMAINS="localhost 127.0.0.1" \
         "$image" >/dev/null
 
-    echo "Warte auf die Nextcloud-Installation ..."
+    echo "Waiting for the Nextcloud installation ..."
     for _ in $(seq 120); do
         if occ status --output=json 2>/dev/null | grep -q '"installed":true'; then
             break
         fi
         sleep 2
     done
-    occ status --output=json | grep -q '"installed":true' || { echo "Installation nicht abgeschlossen" >&2; exit 1; }
+    occ status --output=json | grep -q '"installed":true' || { echo "Installation did not finish" >&2; exit 1; }
 
     occ app:install spreed >/dev/null || occ app:enable spreed >/dev/null
     docker exec -u www-data -e OC_PASS="$alice_password" "$name" php occ user:add --password-from-env --display-name="Alice Test" alice >/dev/null
@@ -60,18 +60,18 @@ TALKFAST_IT_PASSWORD=$alice_password
 TALKFAST_IT_USER2=bob
 TALKFAST_IT_PASSWORD2=$bob_password
 EOF
-    echo "Bereit: http://localhost:$port (Zugangsdaten in $env_file)"
+    echo "Ready: http://localhost:$port (credentials in $env_file)"
     occ app:list --output=json | grep -o '"spreed":"[^"]*"' || true
 }
 
 down() {
     docker rm -f "$name" >/dev/null 2>&1 || true
     rm -f "$env_file"
-    echo "Container $name entfernt"
+    echo "Container $name removed"
 }
 
 case "${1:-}" in
     up) up ;;
     down) down ;;
-    *) echo "Aufruf: $0 up|down" >&2; exit 2 ;;
+    *) echo "Usage: $0 up|down" >&2; exit 2 ;;
 esac

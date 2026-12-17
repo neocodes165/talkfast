@@ -100,7 +100,7 @@ async fn notification_event_wakes_the_poll_at_once() {
 
     let (login, password) = tokio::time::timeout(Duration::from_secs(5), push.logins.recv())
         .await
-        .expect("keine Anmeldung bei notify_push")
+        .expect("no login at notify_push")
         .unwrap();
     assert_eq!((login.as_str(), password.as_str()), ("alice", "secret"));
     // The first poll sets the baseline; with push connected the next one only comes
@@ -142,7 +142,7 @@ async fn rejected_push_login_neither_errors_nor_logs_out() {
     let client = start(&server, dir.path());
     tokio::time::timeout(Duration::from_secs(5), push.logins.recv())
         .await
-        .expect("keine Anmeldung bei notify_push");
+        .expect("no login at notify_push");
     // No error toast and no logout: a revoked app password shows up on the HTTP side.
     let deadline = std::time::Instant::now() + Duration::from_millis(1500);
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
@@ -181,7 +181,7 @@ async fn lost_push_connection_restores_the_short_poll() {
     let client = start(&server, dir.path());
     tokio::time::timeout(Duration::from_secs(5), push.logins.recv())
         .await
-        .expect("keine Anmeldung bei notify_push")
+        .expect("no login at notify_push")
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
 

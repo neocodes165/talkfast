@@ -146,7 +146,7 @@ pub fn wait_for<T>(client: &Client, what: &str, mut pick: impl FnMut(&Event) -> 
                     return value;
                 }
             }
-            Err(_) => panic!("Zeitüberschreitung beim Warten auf {what}"),
+            Err(_) => panic!("timed out waiting for {what}"),
         }
     }
 }

@@ -53,7 +53,7 @@ pub(crate) async fn server_features(ctx: Arc<Ctx>) {
                 mark_unread: spreed.has("chat-unread"),
             }));
         }
-        Err(error) => tracing::debug!(%error, "Capabilities nicht abrufbar"),
+        Err(error) => tracing::debug!(%error, "Capabilities not available"),
     }
 }
 
@@ -105,7 +105,7 @@ pub(crate) async fn create(ctx: Arc<Ctx>, chat: NewChat) {
                     return;
                 }
                 Err(error) => {
-                    tracing::warn!(%error, source = %member.source, "Teilnehmer nicht hinzugefügt");
+                    tracing::warn!(%error, source = %member.source, "Participant not added");
                     not_added.push(member.label.clone());
                 }
             }
@@ -114,7 +114,7 @@ pub(crate) async fn create(ctx: Arc<Ctx>, chat: NewChat) {
     let stored = ctx.store.write(move |db| db.upsert_rooms(&[room])).await;
     if let Err(error) = stored {
         // The room list sync brings the room in anyway.
-        tracing::warn!(%error, "Neue Unterhaltung nicht im Cache gespeichert");
+        tracing::warn!(%error, "New conversation not saved in the cache");
     }
     rooms::emit_rooms(&ctx).await;
     ctx.refresh_rooms.notify_one();

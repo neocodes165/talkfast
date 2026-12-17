@@ -9,7 +9,7 @@ pub fn init() {
         .and_then(|_| bind_textdomain_codeset(DOMAIN, "UTF-8"))
         .and_then(|_| textdomain(DOMAIN));
     if let Err(error) = initialized {
-        eprintln!("Übersetzungen konnten nicht geladen werden: {error}");
+        eprintln!("Translations could not be loaded: {error}");
     }
 }
 

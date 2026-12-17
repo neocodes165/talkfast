@@ -112,7 +112,7 @@ async fn adopt_legacy_key<S: CredentialStore>(
     let legacy = match credentials.load_legacy_database_key().await {
         Ok(legacy) => legacy.and_then(|hex| DatabaseKey::from_hex(hex.expose())),
         Err(error) => {
-            tracing::warn!(%error, "Alter Cache-Schlüssel nicht lesbar");
+            tracing::warn!(%error, "Old cache key not readable");
             None
         }
     };
@@ -128,9 +128,9 @@ async fn adopt_legacy_key<S: CredentialStore>(
         .await
         .map_err(|e| e.to_string())?;
     if let Err(error) = credentials.delete_legacy_database_key().await {
-        tracing::warn!(%error, "Alter Cache-Schlüssel konnte nicht entfernt werden");
+        tracing::warn!(%error, "Old cache key could not be removed");
     }
-    tracing::info!("Cache-Schlüssel an den Cache-Pfad gebunden");
+    tracing::info!("Cache key bound to the cache path");
     Ok(Some(key))
 }
 

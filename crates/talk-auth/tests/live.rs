@@ -8,7 +8,7 @@ use talk_auth::{
 };
 
 fn var(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{name} fehlt, siehe Kopfkommentar"))
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is missing, see the header comment"))
 }
 
 // Exchanges the test user's regular password for an app password, as the browser
@@ -35,7 +35,7 @@ async fn new_app_password(url: &str, user: &str, password: &str) -> SecretString
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn app_password_login_and_logout_revokes_it() {
     let url = var("TALKFAST_IT_URL");
     let user = var("TALKFAST_IT_USER");
@@ -54,12 +54,12 @@ async fn app_password_login_and_logout_revokes_it() {
     let revoked = session.client.capabilities().await;
     assert!(
         matches!(revoked, Err(ApiError::Unauthorized)),
-        "App-Passwort ist nach dem Logout noch gültig: {revoked:?}"
+        "app password still valid after logout: {revoked:?}"
     );
 }
 
 #[tokio::test]
-#[ignore = "schreibt einen Testeintrag in den Schlüsselbund der Sitzung"]
+#[ignore = "writes a test entry into the session keyring"]
 async fn keyring_round_trip() {
     let store = KeyringStore::open_for("talkfast-test").await.unwrap();
     let account = Account {
@@ -111,11 +111,7 @@ async fn keyring_round_trip() {
         .save_database_key(second, &SecretString::new("ef".repeat(32)))
         .await
         .unwrap();
-    let key = store
-        .load_database_key(first)
-        .await
-        .unwrap()
-        .expect("Schlüssel");
+    let key = store.load_database_key(first).await.unwrap().expect("key");
     assert_eq!(key.expose(), "cd".repeat(32));
     store.delete_database_key(first).await.unwrap();
     assert!(store.load_database_key(first).await.unwrap().is_none());
@@ -123,13 +119,13 @@ async fn keyring_round_trip() {
         .load_database_key(second)
         .await
         .unwrap()
-        .expect("zweiter Schlüssel");
+        .expect("second key");
     assert_eq!(other.expose(), "ef".repeat(32));
     store.delete_database_key(second).await.unwrap();
 }
 
 #[tokio::test]
-#[ignore = "schreibt einen Testeintrag in den Schlüsselbund der Sitzung"]
+#[ignore = "writes a test entry into the session keyring"]
 async fn legacy_cache_key_is_read_and_removed_alone() {
     const APPLICATION: &str = "talkfast-legacy-test";
     let keyring = oo7::Keyring::new().await.unwrap();
@@ -154,7 +150,7 @@ async fn legacy_cache_key_is_read_and_removed_alone() {
         .load_legacy_database_key()
         .await
         .unwrap()
-        .expect("alter Schlüssel");
+        .expect("old key");
     assert_eq!(legacy.expose(), "12".repeat(32));
     store.delete_legacy_database_key().await.unwrap();
     assert!(store.load_legacy_database_key().await.unwrap().is_none());
@@ -162,11 +158,11 @@ async fn legacy_cache_key_is_read_and_removed_alone() {
         .load_database_key(cache)
         .await
         .unwrap()
-        .expect("gebundener Schlüssel");
+        .expect("bound key");
     assert_eq!(
         bound.expose(),
         "34".repeat(32),
-        "Eintrag mit Pfad mitgelöscht"
+        "entry with path deleted as well"
     );
     store.delete_database_key(cache).await.unwrap();
 }

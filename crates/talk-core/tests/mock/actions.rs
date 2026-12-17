@@ -55,7 +55,7 @@ async fn failed_edit_is_reported() {
         message_id: 1,
         text: "neu".into(),
     });
-    let message = wait_for(&client, "Fehler beim Bearbeiten", |e| match e {
+    let message = wait_for(&client, "edit error", |e| match e {
         Event::Error { message } => Some(message.clone()),
         _ => None,
     });
@@ -174,7 +174,7 @@ async fn mention_suggestions_become_markup() {
         token: TOKEN.into(),
         query: "an".into(),
     });
-    let suggestions = wait_for(&client, "Vorschläge", |e| match e {
+    let suggestions = wait_for(&client, "suggestions", |e| match e {
         Event::MentionsFound {
             token, suggestions, ..
         } if token == TOKEN => Some(suggestions.clone()),

@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 label=${PACKAGE_LABEL:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)}
 case $label in
-    "" | *[!A-Za-z0-9._-]*) echo "Ungültige Paketbezeichnung: '$label'" >&2; exit 1 ;;
+    "" | *[!A-Za-z0-9._-]*) echo "Invalid package label: '$label'" >&2; exit 1 ;;
 esac
 name=talkfast-$label-x86_64
 build_dir=target/ubuntu24.04
@@ -49,6 +49,8 @@ for po in crates/talkfast/po/*.po; do
 done
 cp data/com.nbarby.TalkFast.desktop.in data/com.nbarby.TalkFast.service.in "$stage/share/"
 cp packaging/install.sh packaging/uninstall.sh packaging/README.txt LICENSE "$stage/"
+cp docs/user-guide.md "$stage/USER-GUIDE.md"
+cp docs/user-guide.de.md "$stage/USER-GUIDE.de.md"
 tar -C target/dist -czf "target/dist/$name.tar.gz" "$name"
 sha256sum "target/dist/$name.tar.gz" | sed 's|target/dist/||' > "target/dist/$name.tar.gz.sha256"
 echo "target/dist/$name.tar.gz"

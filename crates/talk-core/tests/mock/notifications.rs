@@ -28,10 +28,7 @@ impl Feed {
         let start = self.polls.load(Ordering::SeqCst);
         let deadline = Instant::now() + Duration::from_secs(5);
         while self.polls.load(Ordering::SeqCst) < start + 2 {
-            assert!(
-                Instant::now() < deadline,
-                "Benachrichtigungen wurden nicht abgefragt"
-            );
+            assert!(Instant::now() < deadline, "notifications were not fetched");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -113,7 +110,7 @@ async fn new_notifications_are_shown_once_and_withdrawn() {
     assert!(shown_within(&client, Duration::from_millis(400)).is_empty());
 
     feed.set(&[5], false);
-    let withdrawn = wait_for(&client, "zurückgezogene Benachrichtigung", |e| match e {
+    let withdrawn = wait_for(&client, "withdrawn notification", |e| match e {
         Event::NotificationsWithdrawn(ids) => Some(ids.clone()),
         _ => None,
     });

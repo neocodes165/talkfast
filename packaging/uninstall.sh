@@ -8,4 +8,4 @@ rm -f "$prefix/bin/talkfast" \
     "$prefix/share/dbus-1/services/com.nbarby.TalkFast.service" \
     "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/com.nbarby.TalkFast.desktop"
 rm -f "$prefix"/share/locale/*/LC_MESSAGES/talkfast.mo
-echo "TalkFast ist entfernt."
+echo "TalkFast is removed."

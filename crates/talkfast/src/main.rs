@@ -112,7 +112,7 @@ fn init_logging() {
         .with_ansi(std::io::stderr().is_terminal())
         .with_target(false)
         .init();
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "TalkFast gestartet");
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "TalkFast started");
 }
 
 #[derive(Default)]

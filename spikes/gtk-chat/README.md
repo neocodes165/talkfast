@@ -1,159 +1,159 @@
-# Spike: GTK4-Chatansicht (M0)
+# Spike: GTK4 chat view (M0)
 
-Wegwerf-Prototyp aus Meilenstein M0 in [`PLAN.md`](../../PLAN.md). Er prüft, ob GTK4 + libadwaita (gtk4-rs) die Ziele für Startzeit, RAM, Scrollen und Barrierefreiheit erreichen kann. Code daraus wird nicht ins Produkt übernommen.
+Throwaway prototype from milestone M0 in [`PLAN.md`](../../PLAN.md). It checks whether GTK4 + libadwaita (gtk4-rs) can meet the targets for startup time, RAM, scrolling and accessibility. No code from it goes into the product.
 
-## Inhalt
+## Contents
 
-- Zweispaltiges Layout mit `AdwNavigationSplitView`, unter 600sp einspaltig.
-- Links eine Konversationsliste mit 200 Räumen und Unread-Badges.
-- Rechts der Nachrichtenverlauf als `GtkListView` mit lazy erzeugten Zeilenobjekten. Die Nachrichten sind synthetisch und deterministisch, mit Emoji, Hebräisch, Arabisch, Japanisch und Zeilenumbrüchen.
-- Der Nachrichtentext ist ein eigenes Widget (`WrappedText`, [`src/text.rs`](src/text.rs)) statt `GtkLabel`, siehe „Scrollen“.
-- Zuerst werden nur die neuesten 30 Nachrichten angezeigt, der Rest folgt nach dem ersten Frame in Blöcken. Das entspricht dem geplanten Paging aus SQLite.
-- Eingabefeld mit sichtbarem Label: `Enter` sendet, `Shift+Enter` fügt einen Zeilenumbruch ein.
-- Accessible Labels für Räume („Raum 4, 4 ungelesen“) und Nachrichten („Name, Zeit: Text“).
-- Optional simulierte eingehende Nachrichten mit Ansage über `gtk_accessible_announce()`.
+- Two-column layout with `AdwNavigationSplitView`, single column below 600sp.
+- On the left, a conversation list with 200 rooms and unread badges.
+- On the right, the message history as a `GtkListView` with lazily created row objects. The messages are synthetic and deterministic, with emoji, Hebrew, Arabic, Japanese and line breaks.
+- The message text is a custom widget (`WrappedText`, [`src/text.rs`](src/text.rs)) instead of `GtkLabel`, see "Scrolling".
+- At first only the newest 30 messages are shown. The rest follows in blocks after the first frame. This matches the planned paging from SQLite.
+- Input field with a visible label: `Enter` sends, `Shift+Enter` inserts a line break.
+- Accessible labels for rooms ("Raum 4, 4 ungelesen") and messages ("Name, time: text").
+- Optional simulated incoming messages with an announcement via `gtk_accessible_announce()`.
 
-## Bauen und starten
+## Build and run
 
 ```sh
 cargo build --release
-target/release/spike-gtk-chat                       # interaktiv
-target/release/spike-gtk-chat --simulate-incoming   # alle 5 s neue Nachricht inkl. Ansage
+target/release/spike-gtk-chat                       # interactive
+target/release/spike-gtk-chat --simulate-incoming   # new message every 5 s incl. announcement
 ```
 
-| Option | Wirkung |
+| Option | Effect |
 |---|---|
-| `--messages N` | Anzahl Nachrichten (Standard 50 000) |
-| `--initial N` | Nachrichten im ersten Frame (Standard 30, `0` = alle) |
-| `--latin-only` | Nur lateinische Schrift, um die Kosten des Font-Fallbacks abzugrenzen |
-| `--measure-startup` | Beendet sich nach dem ersten Frame und gibt Phasenzeiten aus |
-| `--autoscroll` | Scrollt automatisch und gibt Frame-Statistiken aus |
-| `--scroll-speed PX`, `--scroll-seconds S`, `--scroll-down` | Parameter für `--autoscroll` |
+| `--messages N` | Number of messages (default 50 000) |
+| `--initial N` | Messages in the first frame (default 30, `0` = all) |
+| `--latin-only` | Latin script only, to isolate the cost of font fallback |
+| `--measure-startup` | Exits after the first frame and prints phase timings |
+| `--autoscroll` | Scrolls automatically and prints frame statistics |
+| `--scroll-speed PX`, `--scroll-seconds S`, `--scroll-down` | Parameters for `--autoscroll` |
 
-## Messen
+## Measuring
 
 ```sh
-spikes/gtk-chat/measure.sh startup              # Median aus RUNS=10 Starts
-spikes/gtk-chat/measure.sh idle                 # PSS/RSS und Idle-CPU je GSK-Renderer
+spikes/gtk-chat/measure.sh startup              # median of RUNS=10 starts
+spikes/gtk-chat/measure.sh idle                 # PSS/RSS and idle CPU per GSK renderer
 spikes/gtk-chat/measure.sh scroll --scroll-speed 1000 --scroll-seconds 45
 ```
 
-- Gemessen wird PSS statt RSS, weil RSS gemeinsam genutzte Mappings des Grafiktreibers voll mitzählt.
-- Kaltstart-Messungen (`drop_caches`) brauchen root-Rechte. Das Skript misst deshalb nur Warmstarts.
+- PSS is measured instead of RSS, because RSS fully counts shared mappings of the graphics driver.
+- Cold start measurements (`drop_caches`) need root privileges. The script therefore measures warm starts only.
 
-## Ergebnisse vom 2026-12-15
+## Results from 2026-12-15
 
-**Messumgebung**
-- Intel Core i5-1335U, 15 GB RAM, Intel-Grafik (RPL-U)
-- KDE Plasma unter Wayland, GTK 4.24.2, libadwaita 1.10.0
-- CPU-Governor `powersave`, Desktop mit Hintergrundlast (Browser)
-- Einzelmessungen schwanken um ±100 ms. Startwerte sind daher Mediane aus 10 Läufen.
+**Test environment**
+- Intel Core i5-1335U, 15 GB RAM, Intel graphics (RPL-U)
+- KDE Plasma on Wayland, GTK 4.24.2, libadwaita 1.10.0
+- CPU governor `powersave`, desktop with background load (browser)
+- Single measurements vary by ±100 ms. Startup values are therefore medians of 10 runs.
 
-### Startzeit
+### Startup time
 
-Warmstart, Programmstart bis zum ersten gezeichneten Frame:
+Warm start, from program start to the first drawn frame:
 
-| Variante | Median |
+| Variant | Median |
 |---|---|
-| Leeres Chatfenster (0 Nachrichten) | ~810 ms |
-| 50 000 Nachrichten, die neuesten 30 im ersten Frame (Standard) | ~1020 ms |
-| 200 Nachrichten, alle im ersten Frame | ~1380–1480 ms |
-| 200 Nachrichten ohne Zeilenumbruch in den Labels | ~1080 ms |
-| Mit `WrappedText`, 50 000 Nachrichten, die neuesten 30 im ersten Frame | ~970 ms |
-| Mit `WrappedText`, 200 Nachrichten, alle im ersten Frame | ~1020 ms |
+| Empty chat window (0 messages) | ~810 ms |
+| 50 000 messages, the newest 30 in the first frame (default) | ~1020 ms |
+| 200 messages, all in the first frame | ~1380–1480 ms |
+| 200 messages without line wrapping in the labels | ~1080 ms |
+| With `WrappedText`, 50 000 messages, the newest 30 in the first frame | ~970 ms |
+| With `WrappedText`, 200 messages, all in the first frame | ~1020 ms |
 
-**Befunde**
-- **Grundkosten:** GTK- und libadwaita-Initialisierung plus `GApplication`-Startup bis `activate` liegen bei 420–500 ms. Allein `adw::init()` braucht ~150 ms.
-  - Diese Zeit ist überwiegend CPU-Arbeit, kein Warten auf D-Bus. Geprüft mit `G_DBUS_DEBUG`.
-  - Ohne App-ID verlagert sich die Arbeit nur in die Phase bis `map`. Die Gesamtzeit bleibt gleich.
-  - Icon-Theme, Portal (`ADW_DISABLE_PORTAL`) und `GTK_A11Y=none` haben keinen messbaren Einfluss.
-- **Initiale Zeilen:** `GtkListView` legt beim ersten Layout bis zu 200 Zeilen an, unabhängig davon, wie viele sichtbar sind.
-  - Jede Zeile mit umbrechendem Label kostet ~3,5 ms. Die Gesamtzahl der Nachrichten im Model spielt keine Rolle.
-  - Deshalb bekommt der erste Frame nur die neuesten Nachrichten (`--initial`).
-- **Font-Fallback** (Emoji, CJK, RTL) und Accessible Labels kosten beim Start kaum etwas.
+**Findings**
+- **Base cost:** GTK and libadwaita initialization plus `GApplication` startup until `activate` take 420–500 ms. `adw::init()` alone takes ~150 ms.
+  - This time is mostly CPU work, not waiting on D-Bus. Checked with `G_DBUS_DEBUG`.
+  - Without an app ID the work only moves into the phase until `map`. The total time stays the same.
+  - Icon theme, portal (`ADW_DISABLE_PORTAL`) and `GTK_A11Y=none` have no measurable effect.
+- **Initial rows:** `GtkListView` creates up to 200 rows on the first layout, regardless of how many are visible.
+  - Each row with a wrapping label costs ~3.5 ms. The total number of messages in the model does not matter.
+  - That is why the first frame only gets the newest messages (`--initial`).
+- **Font fallback** (emoji, CJK, RTL) and accessible labels cost almost nothing at startup.
 
-### Scrollen
+### Scrolling
 
-50 000 Nachrichten, 60-Hz-Display. Als ruckelnd gilt ein Frame, der länger als das 1,5-Fache des Medians dauert.
+50 000 messages, 60 Hz display. A frame counts as janky if it takes longer than 1.5 times the median.
 
-| Test | p50 | p95 | Ruckelnde Frames |
+| Test | p50 | p95 | Janky frames |
 |---|---|---|---|
-| 500 px/s, 15 s (innerhalb der 200 vorab gebauten Zeilen) | 16,7 ms | 16,7 ms | 0 % |
-| 1000 px/s, 45 s, erste Fassung | 16,7 ms | 83 ms | ~34 % |
-| 1000 px/s, 30 s, unveränderte Labels werden nicht neu gesetzt | 16,7 ms | 67 ms | ~21 % |
-| 1000 px/s, 30 s, Labels ohne Zeilenumbruch (Diagnose) | 16,7 ms | 16,8 ms | 0,3 % |
-| **`WrappedText`**, 1000 px/s nach oben, 45 s | 16,7 ms | 16,7 ms | 0,2 % (p99 16,8 ms) |
-| **`WrappedText`**, 1000 px/s nach unten, 45 s | 16,7 ms | 16,7 ms | 0,07 % |
-| **`WrappedText`**, 3000 px/s nach oben, 15 s | 16,7 ms | 16,8 ms | 0,9 % (p99 17,3 ms) |
+| 500 px/s, 15 s (within the 200 prebuilt rows) | 16.7 ms | 16.7 ms | 0 % |
+| 1000 px/s, 45 s, first version | 16.7 ms | 83 ms | ~34 % |
+| 1000 px/s, 30 s, unchanged labels are not set again | 16.7 ms | 67 ms | ~21 % |
+| 1000 px/s, 30 s, labels without line wrapping (diagnosis) | 16.7 ms | 16.8 ms | 0.3 % |
+| **`WrappedText`**, 1000 px/s upwards, 45 s | 16.7 ms | 16.7 ms | 0.2 % (p99 16.8 ms) |
+| **`WrappedText`**, 1000 px/s downwards, 45 s | 16.7 ms | 16.7 ms | 0.07 % |
+| **`WrappedText`**, 3000 px/s upwards, 15 s | 16.7 ms | 16.8 ms | 0.9 % (p99 17.3 ms) |
 
-**Befunde**
-- `GtkListView` bindet beim Scrollen dieselben Positionen wiederholt neu, ~10 000 Binds für ~600 tatsächlich durchlaufene Nachrichten.
-- Das ist an sich billig. Teuer wird es durch das Neuvermessen umbrechender Labels (Height-for-Width).
-- Das Ruckeln entsteht also durch Text-Layout, nicht durch die Listengröße.
+**Findings**
+- While scrolling, `GtkListView` rebinds the same positions repeatedly: ~10 000 binds for ~600 messages actually scrolled through.
+- That alone is cheap. It becomes expensive through re-measuring wrapping labels (height-for-width).
+- So the jank comes from text layout, not from the list size.
 
-**Lösung: `WrappedText`**
-- Das Widget formt den Text einmal je Nachricht und Breite (`pango::Layout`) und hält Layout und Höhe an der Nachricht.
-- Ein erneutes Binden derselben Nachricht kostet dadurch fast nichts. Neu geformt wird nur bei neuer Breite, also beim Ändern der Fenstergröße.
-- Gecacht werden die Layouts der zuletzt genutzten 600 Nachrichten (LRU). Bei 60 s Scrollen mit 3000 px/s blieb PSS stabil bei 94–96 MB.
-- Als natürliche Breite meldet das Widget 0, damit die Liste nicht jede Zeile ungebrochen formen muss, nur um ihre Breite zu bestimmen.
+**Solution: `WrappedText`**
+- The widget shapes the text once per message and width (`pango::Layout`) and keeps layout and height with the message.
+- Rebinding the same message therefore costs almost nothing. Text is reshaped only for a new width, that is, when the window is resized.
+- The layouts of the 600 most recently used messages are cached (LRU). During 60 s of scrolling at 3000 px/s, PSS stayed stable at 94–96 MB.
+- The widget reports 0 as its natural width, so that the list does not have to shape every row unwrapped just to determine its width.
 
-**Was das eigene Widget gegenüber `GtkLabel` noch nicht kann**
-- Das Produkt muss diese Punkte nachrüsten:
-  - Text markieren und kopieren.
-  - Links und Mentions erkennen und anklicken.
-- Kein Accessible Text (`GtkAccessibleText`) und damit kein zeichen- oder wortweises Lesen mit Orca. Das ist eine bewusste Einschränkung, siehe PLAN.md, Abschnitt 6. Orca liest jede Nachricht als Ganzes über das Accessible Label der Zeile.
-- Der Cache wird bei Änderung von Schriftart, Schriftgröße oder Skalierung noch nicht verworfen. Das Produkt braucht dafür einen Generationszähler, der an den GTK-Settings und am Scale-Factor hängt.
+**What the custom widget cannot do yet compared to `GtkLabel`**
+- The product has to add these points:
+  - Selecting and copying text.
+  - Detecting and clicking links and mentions.
+- No accessible text (`GtkAccessibleText`) and therefore no character- or word-wise reading with Orca. This is a deliberate limitation, see PLAN.md, section 6. Orca reads each message as a whole via the row's accessible label.
+- The cache is not yet discarded when the font, font size or scaling changes. The product needs a generation counter for this, tied to the GTK settings and the scale factor.
 
-### RAM und CPU im Leerlauf
+### Idle RAM and CPU
 
-50 000 Nachrichten, 15–25 s nach dem Start:
+50 000 messages, 15–25 s after startup:
 
-| Renderer | PSS | RSS | Idle-CPU |
+| Renderer | PSS | RSS | Idle CPU |
 |---|---|---|---|
-| Vulkan (Standard von GTK 4.24 auf diesem System) | 91 MB | 114 MB | 0 % |
+| Vulkan (GTK 4.24 default on this system) | 91 MB | 114 MB | 0 % |
 | NGL | 139 MB | 171 MB | 0 % |
 | Cairo | 84 MB | 109 MB | 0 % |
 
-- Mit 200 statt 50 000 Nachrichten liegt PSS bei 71 MB (Vulkan).
-- Mit `WrappedText` und Layout-Cache: Vulkan 93 MB, Cairo 85 MB, Idle-CPU 0 % (gemessen ab 20 s nach dem Start).
-- Im Leerlauf zeichnet die App keine Frames.
-- Ausnahme: Der blinkende Textcursor im Eingabefeld erzeugt in den ersten 10 s nach einer Eingabe messbare CPU-Last. Mit Cairo waren das ~4,5 %.
+- With 200 instead of 50 000 messages, PSS is 71 MB (Vulkan).
+- With `WrappedText` and layout cache: Vulkan 93 MB, Cairo 85 MB, idle CPU 0 % (measured from 20 s after startup).
+- When idle, the app draws no frames.
+- Exception: the blinking text cursor in the input field causes measurable CPU load during the first 10 s after input. With Cairo this was ~4.5 %.
 
-## Bewertung gegen die Ziele aus PLAN.md
+## Assessment against the targets from PLAN.md
 
-| Ziel | Stand | Bewertung |
+| Target | Status | Assessment |
 |---|---|---|
-| Kaltstart < 1 s (Ziel < 500 ms) | ~0,97 s warm, unter `powersave` mit Last | Knapp erreicht. Ziel < 500 ms unerreichbar, weil allein GTK und libadwaita ~450 ms brauchen. |
-| Idle-PSS < 100 MB (Ziel < 60 MB) | 93 MB (Vulkan), 85 MB (Cairo) | < 100 MB erreicht, < 60 MB nicht |
-| Idle-CPU ~0 % | 0 % | Erreicht |
-| Scrollen ohne Frames > 16,7 ms | Mit `WrappedText` 0,1–0,9 % ruckelnde Frames, p99 ≤ 17,3 ms | Erreicht, sofern die Funktionen aus „Was das eigene Widget noch nicht kann“ das nicht wieder verschlechtern |
+| Cold start < 1 s (target < 500 ms) | ~0.97 s warm, under `powersave` with load | Just met. Target < 500 ms is unreachable, because GTK and libadwaita alone need ~450 ms. |
+| Idle PSS < 100 MB (target < 60 MB) | 93 MB (Vulkan), 85 MB (Cairo) | < 100 MB met, < 60 MB not |
+| Idle CPU ~0 % | 0 % | Met |
+| Scrolling without frames > 16.7 ms | With `WrappedText` 0.1–0.9 % janky frames, p99 ≤ 17.3 ms | Met, provided the features from "What the custom widget cannot do yet" do not make it worse again |
 
-### Nächste Schritte
+### Next steps
 
-1. **Orca-Prüfung** (siehe unten): Werden ganze Nachrichten vorgelesen und sind alle erreichbar?
-2. **Startzeit:** Messung unter `performance`-Governor bzw. auf einer zweiten Maschine.
-   - Ohne libadwaita (reines GTK4) messen, um den Anteil von libadwaita zu beziffern.
-3. **Manuelle Prüfungen**, siehe unten.
-4. **Auth- und HPB-Spike** gegen den Firmenserver (eigener Schritt, braucht ein Testkonto).
+1. **Orca check** (see below): Are whole messages read out, and are all of them reachable?
+2. **Startup time:** Measure under the `performance` governor or on a second machine.
+   - Measure without libadwaita (plain GTK4) to quantify the share of libadwaita.
+3. **Manual checks**, see below.
+4. **Auth and HPB spike** against the company server (separate step, needs a test account).
 
-## Manuelle Prüfungen
+## Manual checks
 
-Diese Prüfungen lassen sich nicht automatisch ausführen, weil Orca, IME und Skalierung echte Bedienung brauchen.
+These checks cannot run automatically, because Orca, IME and scaling need real interaction.
 
-- [ ] **Orca (KDE und GNOME):**
-  - Raumliste und Nachrichten werden vorgelesen.
-  - Mit Pfeiltasten sind auch Nachrichten außerhalb des sichtbaren Bereichs erreichbar.
-  - `--simulate-incoming` wird angesagt, ohne dass der Fokus springt.
-  - Das Eingabefeld wird als „Nachricht“ angesagt.
-- [ ] **Nur Tastatur:**
-  - `Tab` und `Shift+Tab` erreichen Liste, Verlauf, Eingabe und Senden.
-  - Der Fokus ist immer sichtbar.
-  - `Enter` in der Raumliste öffnet den Raum, schmal auch mit Zurück-Navigation.
-- [ ] **IME:** Mit fcitx5 bzw. ibus (z. B. Pinyin) und Compose-Taste schickt `Enter` während der Komposition nichts ab.
-- [ ] **Skalierung:**
-  - Fractional Scaling 125 % und 150 % unter Wayland, dazu X11 (`GDK_BACKEND=x11`).
-  - Text ist scharf, es gibt keine abgeschnittenen Zeilen.
-- [ ] **RTL:** Hebräische und arabische Nachrichten sind rechtsbündig bzw. korrekt gemischt dargestellt.
-- [ ] **Schmales Fenster:** Unter 600sp einspaltig, kein horizontales Scrollen.
-- [ ] **200 % Textskalierung** (Systemeinstellung): kein Inhaltsverlust.
-- [ ] **Kontrast** hell und dunkel, außerdem mit Hochkontrast-Einstellung.
+- [ ] **Orca (KDE and GNOME):**
+  - Room list and messages are read out.
+  - Messages outside the visible area are also reachable with the arrow keys.
+  - `--simulate-incoming` is announced without the focus jumping.
+  - The input field is announced as "Nachricht".
+- [ ] **Keyboard only:**
+  - `Tab` and `Shift+Tab` reach list, history, input and send.
+  - Focus is always visible.
+  - `Enter` in the room list opens the room, in narrow mode also with back navigation.
+- [ ] **IME:** With fcitx5 or ibus (e.g. Pinyin) and the Compose key, `Enter` does not send anything during composition.
+- [ ] **Scaling:**
+  - Fractional scaling 125 % and 150 % on Wayland, plus X11 (`GDK_BACKEND=x11`).
+  - Text is sharp, there are no clipped lines.
+- [ ] **RTL:** Hebrew and Arabic messages are right-aligned or correctly mixed.
+- [ ] **Narrow window:** Single column below 600sp, no horizontal scrolling.
+- [ ] **200 % text scaling** (system setting): no loss of content.
+- [ ] **Contrast** light and dark, also with the high contrast setting.

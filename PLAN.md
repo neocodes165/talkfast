@@ -1,596 +1,596 @@
-# TalkFast – Planung
+# TalkFast – Plan
 
-Stand: 2026-12-15. Quellen stehen im Anhang. Kennzeichnung:
+As of: 2026-12-15. Sources are listed in the appendix. Markers:
 
-- **[Annahme]** – nicht an einer Quelle geprüft
-- **[ungeklärt]** – Quelle fehlt oder widerspricht sich
+- **[Assumption]** – not checked against a source
+- **[Unclear]** – source missing or contradictory
 
-## Entscheidungen
+## Decisions
 
-| Thema | Entscheidung |
+| Topic | Decision |
 |---|---|
-| Barrierefreiheit | BITV 2.0 / WCAG 2.1 AA ist verbindlich. Bewusste Einschränkung: Nachrichtentext ist für Screenreader nur als ganze Nachricht lesbar (siehe Abschnitt 6) |
-| UI-Toolkit | GTK4 + libadwaita (gtk4-rs), siehe Abschnitt 2 |
-| Zielserver (Firmeninstanz) | Nextcloud 35.0.2.2 mit Talk 25.0.8 (geprüft über `status.php`) |
-| Echtzeit auf dem Zielserver | `notify_push` installiert (Typen `files`, `activities`, `notifications`); externe Signalisierung (HPB) aktiv (`spreed.config.signaling.mode = external`); geprüft über die Capabilities |
-| IdP-Anbindung | Per `user_oidc` (Login-Weiterleitung über `/apps/user_oidc/`) |
-| Anmeldung | Nur Verfahren A (Login Flow v2 mit SSO) und C (App-Passwort). Verfahren B (OIDC direkt gegen den IdP) ist zurückgestellt: A funktioniert mit dem Firmen-IdP, B bräuchte Client-ID und Bearer-Prüfung beim Admin und erzeugt derzeit eine Sitzung pro Anfrage (`user_oidc` #1584). Wieder aufnehmen nur, wenn eine Richtlinie Tokens direkt vom IdP verlangt |
-| Mindestversion | Nextcloud 33 / Talk 23; ältere Server lehnt der Client beim Login ab (Abschnitt 4) |
-| UI-Sprachen | Deutsch und Englisch ab M1 |
-| Lokaler Cache | Erlaubt, verschlüsselt mit SQLCipher; Schlüssel im Secret Service (Abschnitt 5) |
-| Accounts | Ein Account gleichzeitig |
-| Konversationen starten | 1:1- und Gruppenchats anlegen ist im Scope |
-| Lizenz | GPL-3.0-or-later |
-| App-ID | `com.nbarby.TalkFast` (Domain `nbarby.com`) |
-| Vertrieb | Wird entschieden, sobald die App einen veröffentlichungsreifen Stand hat; Paketierung bis dahin nur für interne Tests |
-| Testpaket | Tarball für x86_64, gebaut in Ubuntu 24.04 (läuft auf Ubuntu 24.04 und neuer), verteilt als GitHub Release. Ein GitHub-Actions-Workflow baut und prüft beim Veröffentlichen eines Releases; Dateiname mit dem Tag. Sonst weiterhin keine CI |
+| Accessibility | BITV 2.0 / WCAG 2.1 AA is mandatory. Deliberate limitation: screen readers can read message text only as a whole message (see section 6) |
+| UI toolkit | GTK4 + libadwaita (gtk4-rs), see section 2 |
+| Target server (company instance) | Nextcloud 35.0.2.2 with Talk 25.0.8 (checked via `status.php`) |
+| Real-time on the target server | `notify_push` installed (types `files`, `activities`, `notifications`); external signaling (HPB) active (`spreed.config.signaling.mode = external`); checked via the capabilities |
+| IdP integration | Via `user_oidc` (login redirect via `/apps/user_oidc/`) |
+| Login | Only method A (Login Flow v2 with SSO) and C (app password). Method B (OIDC directly against the IdP) is deferred: A works with the company IdP, B would need a client ID and bearer validation from the admin and currently creates one session per request (`user_oidc` #1584). Resume only if a policy requires tokens directly from the IdP |
+| Minimum version | Nextcloud 33 / Talk 23; the client rejects older servers at login (section 4) |
+| UI languages | German and English from M1 |
+| Local cache | Allowed, encrypted with SQLCipher; key in the Secret Service (section 5) |
+| Accounts | One account at a time |
+| Starting conversations | Creating 1:1 and group chats is in scope |
+| License | GPL-3.0-or-later |
+| App ID | `com.nbarby.TalkFast` (domain `nbarby.com`) |
+| Distribution | Decided once the app is ready for publication; until then, packaging only for internal tests |
+| Test package | Tarball for x86_64, built on Ubuntu 24.04 (runs on Ubuntu 24.04 and newer), distributed as a GitHub release. A GitHub Actions workflow builds and checks when a release is published; file name contains the tag. Otherwise still no CI |
 
-## 1. Zusammenfassung und Abgrenzung
+## 1. Summary and scope
 
-TalkFast ist ein nativer Desktop-Client für Linux und nur für den Chat von Nextcloud Talk. Ziel sind ein Start in unter 1 s und wenig RAM im Leerlauf. Zum Vergleich: Der offizielle Electron-Client liegt laut seinem Issue #886 bei typisch 250–450 MB, in Einzelfällen über 1 GB. Der Client verwendet weder Browser-Engine noch WebView. Er läuft auf x86_64; ARM64 folgt später optional.
+TalkFast is a native desktop client for Linux and only for Nextcloud Talk chat. The goals are startup in under 1 s and little RAM when idle. For comparison: according to its issue #886, the official Electron client typically uses 250–450 MB, in some cases over 1 GB. The client uses neither a browser engine nor a WebView. It runs on x86_64; ARM64 may follow later as an option.
 
-**Im Scope**
-- Anmeldung (Details in Abschnitt 3, „Authentifizierung“):
-  - Login Flow v2 im Systembrowser. Damit funktioniert auch SSO über den Firmen-Identity-Provider (OIDC/SAML), sofern Nextcloud an ihn angebunden ist.
-  - Optional OAuth 2.0 / OIDC direkt gegen den Firmen-IdP mit Bearer-Token.
-  - Manuelle Eingabe eines App-Passworts als Rückfallweg.
-  - Zugangsdaten liegen im Secret Service.
-- Konversationsliste mit Unread- und Mention-Zählern, Suche und Filter
+**In scope**
+- Login (details in section 3, "Authentication"):
+  - Login Flow v2 in the system browser. This also enables SSO via the company identity provider (OIDC/SAML), provided Nextcloud is connected to it.
+  - Optionally OAuth 2.0 / OIDC directly against the company IdP with a bearer token.
+  - Manual entry of an app password as a fallback.
+  - Credentials are stored in the Secret Service.
+- Conversation list with unread and mention counters, search and filters
 - Chat:
-  - Nachrichten lesen mit Historie und Pagination
-  - Nachrichten senden, auf Nachrichten antworten, Mentions mit Autocomplete
-  - Lesemarker setzen, als ungelesen markieren
+  - Read messages with history and pagination
+  - Send messages, reply to messages, mentions with autocomplete
+  - Set read marker, mark as unread
 - Optional:
-  - Reaktionen
-  - Dateianhänge anzeigen (Vorschau, Öffnen extern)
-  - Eigene Nachrichten bearbeiten und löschen
-- Neue Konversationen starten: 1:1-Chat mit einer Person, Gruppenchat mit Name und Teilnehmenden (Personen, ggf. Gruppen)
-- Desktop-Benachrichtigungen, Tray-Icon, eigener Benutzerstatus (online/away/dnd)
-- Lokaler Cache für schnellen Start und Lesen im Offline-Modus
+  - Reactions
+  - Show file attachments (preview, open externally)
+  - Edit and delete own messages
+- Start new conversations: 1:1 chat with one person, group chat with name and participants (people, possibly groups)
+- Desktop notifications, tray icon, own user status (online/away/dnd)
+- Local cache for fast startup and reading in offline mode
 
-**Nicht im Scope**
-- Anrufe, Video, Screen-Sharing, Aufnahmen
-- Dateien hochladen bzw. senden: frühestens Post-Release, da es WebDAV-Upload und eine Freigabe mit `shareType=10` braucht
-- Umfragen erstellen, Bots, Matterbridge, Breakout-Rooms
-- Moderation: Konversationen verwalten (Rechte, Lobby, Passwort, Teilnehmende nachträglich entfernen, Konversation löschen). Anlegen ist dagegen im Scope.
-- Threads (Talk 22+, Capability `threads`), Federation-Einladungen annehmen: frühestens Beta
-- Ende-zu-Ende-Verschlüsselung: Talk-Chat ist serverseitig nicht E2E-verschlüsselt (spreed#1437, offen). Für den Client gibt es nichts umzusetzen.
-- Windows, macOS, Mobile
+**Out of scope**
+- Calls, video, screen sharing, recordings
+- Uploading or sending files: post-release at the earliest, because it needs a WebDAV upload and a share with `shareType=10`
+- Creating polls, bots, Matterbridge, breakout rooms
+- Moderation: managing conversations (permissions, lobby, password, removing participants afterwards, deleting a conversation). Creating them, however, is in scope.
+- Threads (Talk 22+, capability `threads`), accepting federation invitations: beta at the earliest
+- End-to-end encryption: Talk chat is not E2E-encrypted on the server side (spreed#1437, open). There is nothing to implement in the client.
+- Windows, macOS, mobile
 
-## 2. Technologie-Empfehlung
+## 2. Technology recommendation
 
-### Empfehlung
+### Recommendation
 
-- Sprache: **Rust**.
-- Struktur: ein UI-unabhängiger Kern (`talk-core`) plus eine UI-Schicht.
-- UI-Toolkit: **GTK4 + libadwaita (gtk4-rs)**. Ein Spike in M0 prüft die Performance-Ziele mit GTK4. Verfehlt GTK4 sie deutlich, wird die Entscheidung neu bewertet.
+- Language: **Rust**.
+- Structure: a UI-independent core (`talk-core`) plus a UI layer.
+- UI toolkit: **GTK4 + libadwaita (gtk4-rs)**. A spike in M0 checks the performance targets with GTK4. If GTK4 clearly misses them, the decision is re-evaluated.
 
-**Warum nicht egui wie ZapFast?** Barrierefreiheit nach BITV 2.0 / WCAG 2.1 AA ist verbindlich.
+**Why not egui like ZapFast?** Accessibility according to BITV 2.0 / WCAG 2.1 AA is mandatory.
 
-- **GTK4** hat unter Linux die reifste AT-SPI-Anbindung:
-  - `GtkAccessibleText` und `gtk_accessible_announce()` seit GTK 4.14
-  - Verbesserungen bei Listen in GTK 4.18
-- **egui** bindet AccessKit seit 0.34 fest ein. Folgendes ist aber offen:
-  - Ob Orca unter Linux damit zuverlässig arbeitet, ist nicht belegt. Das README von egui nennt nur Windows und macOS.
-  - Laut AccessKit-Repo decken die Adapter noch nicht alle Elementtypen ab.
-  - **[Annahme]** In virtualisierten Listen fehlen nicht gerenderte Nachrichten im Accessibility-Tree.
-- **Chat-Text:** Fontconfig, Farb-Emoji, Bidi und IME funktionieren in GTK über Pango/HarfBuzz ohne Zusatzaufwand. Bei egui gilt:
-  - Farb-Emoji und Systemschriften erst seit 0.37 (Oktober 2026)
-  - Bidi-Unterstützung ist unklar
-- **Lange Listen:**
-  - GTK4 recycelt Widgets mit `GtkListView`, `scroll_to` gibt es seit 4.12. Fractal, ein Matrix-Client auf GTK4/Rust, zeigt, dass das für Chats trägt.
-  - egui hat für variable Zeilenhöhen nur die Drittanbieter-Crate `egui_virtual_list`.
+- **GTK4** has the most mature AT-SPI integration on Linux:
+  - `GtkAccessibleText` and `gtk_accessible_announce()` since GTK 4.14
+  - Improvements for lists in GTK 4.18
+- **egui** has AccessKit built in since 0.34. The following is open, however:
+  - Whether Orca works reliably with it on Linux is not documented. The egui README only names Windows and macOS.
+  - According to the AccessKit repo, the adapters do not yet cover all element types.
+  - **[Assumption]** In virtualized lists, messages that are not rendered are missing from the accessibility tree.
+- **Chat text:** Fontconfig, color emoji, bidi and IME work in GTK via Pango/HarfBuzz without extra effort. For egui:
+  - Color emoji and system fonts only since 0.37 (October 2026)
+  - Bidi support is unclear
+- **Long lists:**
+  - GTK4 recycles widgets with `GtkListView`; `scroll_to` exists since 4.12. Fractal, a Matrix client on GTK4/Rust, shows that this works for chats.
+  - For variable row heights, egui only has the third-party crate `egui_virtual_list`.
 
-### Vergleich
+### Comparison
 
-| Kriterium | GTK4/gtk4-rs | egui/eframe | Qt 6 (QML, C++ oder cxx-qt) |
+| Criterion | GTK4/gtk4-rs | egui/eframe | Qt 6 (QML, C++ or cxx-qt) |
 |---|---|---|---|
-| Barrierefreiheit Linux | am reifsten (AT-SPI) | AccessKit, Orca-Verhalten **[ungeklärt]** | AT-SPI-Bridge mit bekannten Listen-Bugs (QTBUG-130116) |
-| Wayland/X11, Fractional Scaling | nativ, `wp_fractional_scale_v1` (offene Unschärfe-Bugs) | über winit, IME seit 0.35/0.38 verbessert | reif **[Annahme]** |
-| Text (Emoji, Bidi, IME) | gelöst (Pango) | Emoji seit 0.37, Bidi **[ungeklärt]** | reif, Emoji-Handling seit Qt 6.9 |
-| Idle-RAM (Anekdoten, RSS) | ~100 MB mit GPU-Renderer, ~33 MB mit `GSK_RENDERER=cairo` | ~135 MB mit GPU | ~30 MB leere Qt-Quick-App (Qt 5) |
-| Idle-CPU | ereignisgetrieben | Repaint nur bei Bedarf, aber Berichte über Dauerlast | ereignisgetrieben **[Annahme]** |
-| Aufwand | GObject-Boilerplate (relm4 hilft) | am schnellsten zum Prototyp; Breaking Changes je 0.x-Release | C++ und QML, oder cxx-qt vor 1.0 |
-| Paketierung | Flatpak (GNOME-Runtime) ideal; AppImage umständlich | ein statisches Binary, überall einfach **[Annahme]** | KDE-Runtime; LGPL-Pflichten |
+| Accessibility on Linux | most mature (AT-SPI) | AccessKit, Orca behavior **[Unclear]** | AT-SPI bridge with known list bugs (QTBUG-130116) |
+| Wayland/X11, fractional scaling | native, `wp_fractional_scale_v1` (open blurriness bugs) | via winit, IME improved since 0.35/0.38 | mature **[Assumption]** |
+| Text (emoji, bidi, IME) | solved (Pango) | emoji since 0.37, bidi **[Unclear]** | mature, emoji handling since Qt 6.9 |
+| Idle RAM (anecdotes, RSS) | ~100 MB with GPU renderer, ~33 MB with `GSK_RENDERER=cairo` | ~135 MB with GPU | ~30 MB empty Qt Quick app (Qt 5) |
+| Idle CPU | event-driven | repaint only when needed, but reports of constant load | event-driven **[Assumption]** |
+| Effort | GObject boilerplate (relm4 helps) | fastest to a prototype; breaking changes with each 0.x release | C++ and QML, or cxx-qt before 1.0 |
+| Packaging | Flatpak (GNOME runtime) ideal; AppImage cumbersome | a single static binary, easy everywhere **[Assumption]** | KDE runtime; LGPL obligations |
 
-- Belastbare Messungen zu Startzeit und RAM gibt es für keinen Stack. M0 misst selbst.
-- iced fällt aus: Upstream hat keine Barrierefreiheit.
-- Slint ist eine Reserveoption: niedrigster RAM mit Software-Renderer und AccessKit, aber ein dünnes Ökosystem für Chat-UIs.
+- There are no reliable measurements of startup time and RAM for any stack. M0 measures this itself.
+- iced is ruled out: upstream has no accessibility.
+- Slint is a fallback option: lowest RAM with software renderer and AccessKit, but a thin ecosystem for chat UIs.
 
 ### Crates
 
-Kandidaten; Versionen werden bei Projektstart aus crates.io festgelegt.
+Candidates; versions are fixed from crates.io at project start.
 
-| Zweck | Crate |
+| Purpose | Crate |
 |---|---|
-| Async-Laufzeit | `tokio` |
+| Async runtime | `tokio` |
 | HTTP | `reqwest` (rustls) |
 | JSON | `serde` / `serde_json` |
-| Datenbank | `rusqlite` (gebündelt, ggf. SQLCipher) |
-| WebSocket für notify_push/HPB | `tokio-tungstenite` |
-| Secret Service, auch im Flatpak über Portal | `oo7` |
-| OIDC (Discovery, PKCE, ID-Token-Prüfung) | `openidconnect` (baut auf `oauth2` auf; Redirect-Following im HTTP-Client abschalten, SSRF-Hinweis der Doku) |
-| Systembrowser öffnen | `ashpd` (Portal OpenURI), Fallback `xdg-open` |
-| Benachrichtigungen | `notify-rust`, Portal via `ashpd` |
-| Tray (StatusNotifierItem ohne GTK3) | `ksni` |
+| Database | `rusqlite` (bundled, possibly SQLCipher) |
+| WebSocket for notify_push/HPB | `tokio-tungstenite` |
+| Secret Service, also in Flatpak via portal | `oo7` |
+| OIDC (discovery, PKCE, ID token validation) | `openidconnect` (builds on `oauth2`; disable redirect following in the HTTP client, SSRF note in the docs) |
+| Open system browser | `ashpd` (portal OpenURI), fallback `xdg-open` |
+| Notifications | `notify-rust`, portal via `ashpd` |
+| Tray (StatusNotifierItem without GTK3) | `ksni` |
 | Logging | `tracing` |
 
-- Eine fertige Rust-Crate für die Talk-API gibt es nicht. Der API-Client entsteht neu.
-- Fremdcode wird nicht übernommen: Wolkenfunk (`nextcloud-talk-legacy`) steht unter AGPL-3.0, `sechat-rs` unter GPL-3.0 (laut ecosyste.ms, nicht im Repo geprüft). Beide dienen nur als Verhaltensreferenz.
+- There is no ready-made Rust crate for the Talk API. The API client is written from scratch.
+- No third-party code is taken over: Wolkenfunk (`nextcloud-talk-legacy`) is under AGPL-3.0, `sechat-rs` under GPL-3.0 (according to ecosyste.ms, not checked in the repo). Both serve only as a behavioral reference.
 
-## 3. Architektur
+## 3. Architecture
 
-### Module (Cargo-Workspace)
+### Modules (Cargo workspace)
 
-| Crate | Aufgabe |
+| Crate | Responsibility |
 |---|---|
-| `talk-api` | Typisierter HTTP-Client für OCS/Talk; liefert reine Datentypen; kennt Capabilities; Fehler-Mapping (304, 412, 426, 429, 503 Wartung) |
-| `talk-auth` | Anmeldeverfahren hinter einer gemeinsamen Schnittstelle `Credentials` (Basic mit App-Passwort oder Bearer mit Refresh); Login Flow v2, OIDC mit PKCE, Keyring, Logout |
-| `talk-store` | SQLite-Cache, Migrationen, Schreib-Batching, Outbox |
-| `talk-sync` | Sync-Engine: Raumliste, Long-Poll des offenen Chats, notify_push/HPB, Backoff, Online/Offline |
-| `talk-notify` | Benachrichtigungen aus der Notifications-API, Dedup, Desktop-Notification, Tray-Badge |
-| `talk-core` | Fassade: nimmt `Command`s an, sendet `Event`s; kapselt Runtime und Threads |
-| `talkfast` (App) | UI im gewählten Toolkit; View-Modelle; Tastenkürzel; Theme; i18n |
+| `talk-api` | Typed HTTP client for OCS/Talk; returns plain data types; knows capabilities; error mapping (304, 412, 426, 429, 503 maintenance) |
+| `talk-auth` | Login methods behind a common interface `Credentials` (Basic with app password or Bearer with refresh); Login Flow v2, OIDC with PKCE, keyring, logout |
+| `talk-store` | SQLite cache, migrations, write batching, outbox |
+| `talk-sync` | Sync engine: room list, long-poll of the open chat, notify_push/HPB, backoff, online/offline |
+| `talk-notify` | Notifications from the Notifications API, dedup, desktop notification, tray badge |
+| `talk-core` | Facade: accepts `Command`s, sends `Event`s; encapsulates runtime and threads |
+| `talkfast` (app) | UI in the chosen toolkit; view models; keyboard shortcuts; theme; i18n |
 
-### Authentifizierung
+### Authentication
 
-`talk-api` kennt nur `Credentials`. Jeder Request holt den aktuellen Auth-Header dort ab. Damit sind die Verfahren austauschbar, ohne den Rest zu ändern.
+`talk-api` only knows `Credentials`. Each request fetches the current auth header from there. This makes the methods interchangeable without changing the rest.
 
-| # | Verfahren | Ablauf | Voraussetzung beim Nextcloud-Admin | Status im Plan |
+| # | Method | Flow | Requirement on the Nextcloud admin side | Status in the plan |
 |---|---|---|---|---|
-| A | **Login Flow v2 mit SSO** (Standard) | Systembrowser öffnet die Nextcloud-Login-Seite. Diese leitet zum Firmen-IdP weiter (OIDC über `user_oidc` oder SAML über `user_saml`). Danach liefert Nextcloud ein App-Passwort. | Nextcloud ist an den IdP angebunden; App-Passwörter bzw. Login Flow sind erlaubt. Optional `allow_multiple_user_backends=0` für die direkte Weiterleitung ohne Auswahlseite. | M1 |
-| B | **OAuth 2.0 / OIDC direkt gegen den Firmen-IdP** (optional) | Authorization Code + PKCE, Systembrowser, Loopback-Redirect `http://127.0.0.1:<freier Port>` nach RFC 8252. Der Client sendet das Access-Token als `Authorization: Bearer` an die OCS-API. Refresh-Token im Keyring; Erneuerung vor Ablauf im Backend. | IdP: öffentlicher Client (ohne Secret) mit Loopback-Redirect; Audience-Mapper, der die Nextcloud-Client-ID in `aud` schreibt. Nextcloud: `user_oidc` ab 5.0.3 (Prüfung von `iss`/`aud`/`azp`), Provider mit `check-bearer=1`, optional `bearer-provisioning=1`; bei opaken Tokens `userinfo_bearer_validation`. | M2, experimentell, hinter Einstellung |
-| C | **App-Passwort manuell** | Nutzer:in erzeugt es in den Nextcloud-Einstellungen und trägt es ein. | Erstellung von App-Tokens erlaubt (`auth_can_create_app_token`). | M1, Rückfallweg |
+| A | **Login Flow v2 with SSO** (default) | The system browser opens the Nextcloud login page. It redirects to the company IdP (OIDC via `user_oidc` or SAML via `user_saml`). Afterwards Nextcloud returns an app password. | Nextcloud is connected to the IdP; app passwords or Login Flow are allowed. Optionally `allow_multiple_user_backends=0` for direct redirect without a selection page. | M1 |
+| B | **OAuth 2.0 / OIDC directly against the company IdP** (optional) | Authorization Code + PKCE, system browser, loopback redirect `http://127.0.0.1:<free port>` per RFC 8252. The client sends the access token as `Authorization: Bearer` to the OCS API. Refresh token in the keyring; renewal before expiry in the backend. | IdP: public client (without secret) with loopback redirect; audience mapper that writes the Nextcloud client ID into `aud`. Nextcloud: `user_oidc` from 5.0.3 (validation of `iss`/`aud`/`azp`), provider with `check-bearer=1`, optionally `bearer-provisioning=1`; for opaque tokens `userinfo_bearer_validation`. | M2, experimental, behind a setting |
+| C | **Manual app password** | The user creates it in the Nextcloud settings and enters it. | Creation of app tokens allowed (`auth_can_create_app_token`). | M1, fallback |
 
-Bewertung:
+Assessment:
 
-- **A ist die Empfehlung.** Die Nextcloud-Desktop-Sync-App nutzt denselben Weg für SSO (seit Version 2.6).
-  - Das App-Passwort hängt nicht an der Laufzeit des IdP-Tokens. Für Long-Polling ist das stabil.
-  - Kehrseite: Sperrt die Firma ein Konto im IdP, bleibt das App-Passwort gültig, bis es in Nextcloud widerrufen wird **[Annahme: abhängig von der user_oidc-Konfiguration, prüfen]**. Ungenutzte App-Passwörter löscht Nextcloud nach 365 Tagen (`token_auth_token_retention`).
-- **B bindet die Sitzung echt an den IdP**, hat aber derzeit einen schweren Nachteil:
-  - Laut `user_oidc` Issue #1584 (offen) legt jeder Bearer-Request eine eigene Session und einen Remember-me-Token an. Bei Chat-Polling erzeugt das ständig neue Einträge unter „Geräte & Sitzungen“.
-  - Weitere offene Issues: #1672 (paralleler Erst-Request eines noch nicht angelegten Users → 500), #1255 (keine Gruppen bei Bearer-Provisioning).
-  - Bearer gilt laut `user_oidc` PR #1221 nur für OCS-Endpunkte, nicht für andere Routen. Talk nutzt OCS. Für Datei-Vorschauen (`/index.php/core/preview`) ist das **[ungeklärt]**.
-  - Daher: B erst produktiv freischalten, wenn #1584 behoben ist oder ein Test mit dem Firmenserver zeigt, dass es vertretbar ist.
-- **Der eigene OAuth2-Server von Nextcloud** (`oauth2`-App) wird **nicht** verwendet. Er unterstützt laut Admin-Doku kein PKCE und nur vertrauliche Clients. Ein Desktop-Client kann sein Secret nicht geheim halten. PKCE-PRs sind offen (server#59930, #67563).
+- **A is the recommendation.** The Nextcloud desktop sync app uses the same path for SSO (since version 2.6).
+  - The app password does not depend on the lifetime of the IdP token. This is stable for long-polling.
+  - Downside: if the company locks an account in the IdP, the app password stays valid until it is revoked in Nextcloud **[Assumption: depends on the user_oidc configuration, check]**. Nextcloud deletes unused app passwords after 365 days (`token_auth_token_retention`).
+- **B truly binds the session to the IdP**, but currently has a serious drawback:
+  - According to `user_oidc` issue #1584 (open), each bearer request creates its own session and a remember-me token. With chat polling, this constantly creates new entries under "Devices & sessions".
+  - Further open issues: #1672 (parallel first request of a user not yet created → 500), #1255 (no groups with bearer provisioning).
+  - According to `user_oidc` PR #1221, bearer applies only to OCS endpoints, not to other routes. Talk uses OCS. For file previews (`/index.php/core/preview`) this is **[Unclear]**.
+  - Therefore: enable B for production only once #1584 is fixed or a test with the company server shows that it is acceptable.
+- **Nextcloud's own OAuth2 server** (`oauth2` app) is **not** used. According to the admin docs, it supports no PKCE and only confidential clients. A desktop client cannot keep its secret secret. PKCE PRs are open (server#59930, #67563).
 
-Ablauf in der UI:
+Flow in the UI:
 
-1. Server-URL eingeben (oder per Konfiguration vorbelegt, siehe Offene Punkte, Nr. 3).
-2. Client liest `status.php` und die Capabilities.
-3. Ist der Firmen-IdP konfiguriert, bietet der Client „Mit Firmenkonto anmelden“ an, sonst Login Flow v2.
-4. Fallback-Link „App-Passwort eingeben“.
+1. Enter the server URL (or preset via configuration, see Open items, no. 3).
+2. The client reads `status.php` and the capabilities.
+3. If the company IdP is configured, the client offers "Sign in with company account", otherwise Login Flow v2.
+4. Fallback link "Enter app password".
 
 Logout:
 
 - A/C: `DELETE /ocs/v2.php/core/apppassword`.
-- B: Token-Revocation am IdP, falls dieser einen Revocation-Endpunkt anbietet (aus Discovery), und lokales Löschen.
-- Schlägt der Server-Aufruf fehl, wird lokal trotzdem gelöscht.
+- B: token revocation at the IdP, if it offers a revocation endpoint (from discovery), and local deletion.
+- If the server call fails, local data is deleted anyway.
 
-Sicherheit:
+Security:
 
-- Der Loopback-Listener bindet nur auf `127.0.0.1`, nimmt genau einen Callback an und prüft `state`.
-- Kein eingebetteter Browser (RFC 8252 §8.12).
-- Tokens erscheinen nie in Logs.
+- The loopback listener binds only to `127.0.0.1`, accepts exactly one callback and checks `state`.
+- No embedded browser (RFC 8252 §8.12).
+- Tokens never appear in logs.
 
-### Threading-Modell
+### Threading model
 
-- **UI-Thread:**
-  - Er führt nur das Rendering und das Anwenden von Events auf View-Modelle aus.
-  - Er macht nie Netzwerk- oder Datei-I/O und nie blockierende SQLite-Zugriffe.
-- **Backend-Thread:**
-  - Er hat eine eigene tokio-Runtime (Multi-Thread, klein dimensioniert).
-  - Sync, HTTP, WebSocket und Notifications laufen dort als Tasks.
-- **DB-Thread:**
-  - Ein eigener Thread mit Zugriff auf `rusqlite`, den Rest erreicht er per Channel.
-  - Lesen erfolgt über eine zweite, schreibgeschützte Verbindung (WAL-Modus).
-  - Schreiben erfolgt in Batches in einer Transaktion. ZapFast hat ohne Batching das 15-Fache des Archivs geschrieben.
-- **Kommunikation:** ausschließlich über Channels.
-  - `Command` (UI → Core): z. B. `OpenRoom`, `Send`, `LoadOlder`, `MarkRead`.
-  - `Event` (Core → UI): z. B. `RoomsChanged`, `MessagesAppended`, `SyncState`.
-  - Jedes Event weckt die UI (`glib::MainContext` bzw. `ctx.request_repaint()`).
-  - Protokolltypen gelangen nicht in Views.
-- **Kaltstart:**
-  - Das Fenster rendert sofort aus dem SQLite-Snapshot: Raumliste und die letzten N Nachrichten des zuletzt offenen Raums.
-  - Der Netzwerk-Sync startet parallel. Er wartet nie auf die UI und die UI nie auf ihn.
+- **UI thread:**
+  - It only does rendering and applying events to view models.
+  - It never does network or file I/O and never blocking SQLite access.
+- **Backend thread:**
+  - It has its own tokio runtime (multi-thread, small).
+  - Sync, HTTP, WebSocket and notifications run there as tasks.
+- **DB thread:**
+  - A dedicated thread with access to `rusqlite`; the rest reaches it via a channel.
+  - Reads go through a second, read-only connection (WAL mode).
+  - Writes happen in batches within one transaction. Without batching, ZapFast wrote 15 times the size of the archive.
+- **Communication:** exclusively via channels.
+  - `Command` (UI → core): e.g. `OpenRoom`, `Send`, `LoadOlder`, `MarkRead`.
+  - `Event` (core → UI): e.g. `RoomsChanged`, `MessagesAppended`, `SyncState`.
+  - Each event wakes the UI (`glib::MainContext` or `ctx.request_repaint()`).
+  - Protocol types do not reach views.
+- **Cold start:**
+  - The window renders immediately from the SQLite snapshot: room list and the last N messages of the most recently open room.
+  - The network sync starts in parallel. It never waits for the UI, and the UI never waits for it.
 
-### Datenfluss
+### Data flow
 
 ```
-Server ──HTTP/WS──▶ talk-sync ──▶ talk-store (SQLite, Batch) ──▶ Event ──▶ UI-View-Modell ──▶ Render
-UI ──Command──▶ talk-core ──▶ Outbox (SQLite) ──▶ talk-api POST ──▶ Bestätigung (referenceId) ──▶ Event
+Server ──HTTP/WS──▶ talk-sync ──▶ talk-store (SQLite, Batch) ──▶ Event ──▶ UI view model ──▶ Render
+UI ──Command──▶ talk-core ──▶ Outbox (SQLite) ──▶ talk-api POST ──▶ Confirmation (referenceId) ──▶ Event
 ```
 
-### Sync-Strategie
+### Sync strategy
 
-Gestaffelt, Auswahl über Capabilities und Erreichbarkeit.
+Tiered, selected via capabilities and reachability.
 
-1. **Basis, funktioniert immer:**
-   - Long-Poll auf den **offenen** Chat:
+1. **Baseline, always works:**
+   - Long-poll on the **open** chat:
      - `lookIntoFuture=1`
-     - `timeout=30`: Die Doku nennt max. 60, der Code begrenzt auf 30 (siehe Abschnitt 9).
-     - `limit=100`, `setReadMarker=0`, `noStatusUpdate` siehe unten
-   - Raumliste:
-     - inkrementell mit `modifiedSince`, aus dem Header `X-Nextcloud-Talk-Modified-Before`
-     - regelmäßig eine Vollabfrage, weil Deltas keine Löschungen liefern
-   - Intervalle aus Referenz-Clients:
-     - Wolkenfunk: Raumliste alle 10 s inkrementell, alle 60 s voll
-     - talk-android: Backoff 1 s → 60 s
-     - **[Annahme]** Für die Serverlast sind diese Werte vertretbar. Im Beta-Test messen.
-2. **notify_push, falls installiert** (Capability `notify_push`):
-   - Ein WebSocket mit Login per App-Passwort.
-   - Auf `notify_notification` folgt sofort ein Notifications-Abruf plus ein Raumlisten-Delta, entprellt bei ca. 300 ms wie in Wolkenfunk.
-   - Das Raumlisten-Polling sinkt dann auf ein Sicherheitsnetz.
-   - Chat-Ereignisse liefert notify_push selbst nicht.
-3. **HPB-WebSocket: zurückgestellt** (geprüft an spreed `main`@01b76dd und nextcloud-spreed-signaling `master`@417d781):
-   - Eine Verbindung nur mit `hello` erhält je Benutzer nur `roomlist`-Ereignisse `invite`/`disinvite`. Nachrichten und Raum-Updates gehen nur an Sitzungen, die dem Raum beigetreten sind (`server/room.go` `publishLocal`, `server/backend_server.go`; spreed `lib/Signaling/Listener.php`).
-   - Ein Beitritt je Raum braucht eine eigene Verbindung und eine Talk-Sitzung. Eine aktive Sitzung unterdrückt Benachrichtigungen für den Raum (spreed `lib/Chat/Notifier.php`, `SESSION_TIMEOUT` 30 s).
-   - Echtzeit für die Raumliste ist damit nicht erreichbar; es bleibt bei notify_push plus Polling. Nutzen hätte HPB nur für den offenen Chat (statt Long-Poll) und für Tippanzeigen.
-4. **Fehlerfall:**
-   - Ab ca. 20 s ohne Antwort gilt die Verbindung als veraltet und wird neu aufgebaut.
-   - Lücken werden nachgeladen, ab mehr als 500 Nachrichten wird der Cache des Raums verworfen.
-   - Beide Werte stammen aus Wolkenfunk **[Annahme: übertragbar]**.
-   - Der Netzwerkstatus kommt über das NetworkManager-/Portal-Signal **[Annahme: verfügbar]**.
+     - `timeout=30`: the docs state max. 60, the code limits it to 30 (see section 9).
+     - `limit=100`, `setReadMarker=0`, `noStatusUpdate` see below
+   - Room list:
+     - incremental with `modifiedSince`, from the header `X-Nextcloud-Talk-Modified-Before`
+     - a full query at regular intervals, because deltas do not deliver deletions
+   - Intervals from reference clients:
+     - Wolkenfunk: room list incremental every 10 s, full every 60 s
+     - talk-android: backoff 1 s → 60 s
+     - **[Assumption]** These values are acceptable for server load. Measure in the beta test.
+2. **notify_push, if installed** (capability `notify_push`):
+   - One WebSocket with login via app password.
+   - `notify_notification` is immediately followed by a notifications fetch plus a room list delta, debounced at about 300 ms as in Wolkenfunk.
+   - Room list polling then drops to a safety net.
+   - notify_push itself does not deliver chat events.
+3. **HPB WebSocket: deferred** (checked against spreed `main`@01b76dd and nextcloud-spreed-signaling `master`@417d781):
+   - A connection with only `hello` receives, per user, only `roomlist` events `invite`/`disinvite`. Messages and room updates only go to sessions that have joined the room (`server/room.go` `publishLocal`, `server/backend_server.go`; spreed `lib/Signaling/Listener.php`).
+   - Joining each room needs its own connection and a Talk session. An active session suppresses notifications for the room (spreed `lib/Chat/Notifier.php`, `SESSION_TIMEOUT` 30 s).
+   - Real-time for the room list is therefore not achievable; notify_push plus polling remains. HPB would only be useful for the open chat (instead of long-poll) and for typing indicators.
+4. **Error case:**
+   - After about 20 s without a response, the connection counts as stale and is re-established.
+   - Gaps are backfilled; above 500 messages, the room's cache is discarded.
+   - Both values come from Wolkenfunk **[Assumption: transferable]**.
+   - The network status comes via the NetworkManager/portal signal **[Assumption: available]**.
 
-**Präsenz:**
+**Presence:**
 
-- `noStatusUpdate=1` bei allen Hintergrundabfragen.
-- Den Status „online“ setzt nur Nutzeraktivität: Fenster fokussiert und Eingabe.
-- Das schützt vor dem Online-Status als Dauerzustand.
+- `noStatusUpdate=1` for all background requests.
+- Only user activity sets the status "online": window focused and input.
+- This prevents the online status from becoming permanent.
 
-## 4. Talk-API-Endpunkte
+## 4. Talk API endpoints
 
-Präfixe:
+Prefixes:
 
 - **v1** = `/ocs/v2.php/apps/spreed/api/v1`
 - **v4** = `/ocs/v2.php/apps/spreed/api/v4`
 
-Alle OCS-Aufrufe:
+All OCS calls:
 
 - Header `OCS-APIRequest: true`
 - `Accept: application/json`
-- Basic Auth mit Login-Name und App-Passwort, bei Verfahren B `Authorization: Bearer <Access-Token>`
+- Basic auth with login name and app password, with method B `Authorization: Bearer <access token>`
 
-| Zweck | Methode + Pfad | Hinweise / Capability |
+| Purpose | Method + path | Notes / capability |
 |---|---|---|
-| Login starten | `POST /index.php/login/v2` | Liefert `login`-URL (im Browser öffnen) und `poll.token`/`poll.endpoint` |
-| Login abfragen | `POST {poll.endpoint}` mit `token` | 404 bis fertig, 200 genau einmal mit `server`, `loginName`, `appPassword`; Token 20 min gültig |
-| Logout | `DELETE /ocs/v2.php/core/apppassword` | Bei Fehler trotzdem lokal löschen |
-| Serverstatus | `GET /status.php` | Erreichbarkeit, Version, Wartungsmodus vor dem Login |
-| OIDC-Discovery (Verfahren B) | `GET {issuer}/.well-known/openid-configuration` | Am Firmen-IdP: Authorization-, Token-, ggf. Revocation-Endpunkt |
-| OIDC-Token (Verfahren B) | `POST {token_endpoint}` | `grant_type=authorization_code` mit `code_verifier` bzw. `refresh_token` |
-| Capabilities | `GET /ocs/v2.php/cloud/capabilities` | Abschnitt `spreed` (Features, `config.chat.max-length`, `read-privacy`, `typing-privacy`, `config.signaling.mode`), `notify_push` |
-| Konversationsliste | `GET v4/room` | `modifiedSince`, `noStatusUpdate=1`, `includeStatus=1`; Header `X-Nextcloud-Talk-Hash` (ändert er sich, Capabilities neu laden), `X-Nextcloud-Talk-Modified-Before`, `X-Nextcloud-Talk-Federation-Invites` |
-| Eine Konversation | `GET v4/room/{token}` | Brute-Force-Schutz bei vielen 404 |
-| Nachrichten (Historie) | `GET v1/chat/{token}` mit `lookIntoFuture=0` | `limit` ≤ 200, `lastKnownMessageId`, Header `X-Chat-Last-Given` als nächster Offset; 304 = nichts Älteres |
-| Nachrichten (neu, Long-Poll) | `GET v1/chat/{token}` mit `lookIntoFuture=1` | `timeout` ≤ 30 (Code), `setReadMarker=0`, `markNotificationsAsRead` (`chat-keep-notifications`); 304 = nichts Neues; 412 = Lobby; Header `X-Chat-Last-Common-Read` (`chat-read-status`) |
-| Kontext um Nachricht | `GET v1/chat/{token}/{messageId}/context` | Sprung zu Antwort/Suchtreffer; `chat-get-context`, `limit` ≤ 100 je Richtung |
-| Senden | `POST v1/chat/{token}` | `message`, `replyTo`, `referenceId` (zufälliger SHA-256-Wert für Dedup/Outbox), `silent` (`silent-send`); 413 über `max-length` |
-| Bearbeiten | `PUT v1/chat/{token}/{messageId}` | `edit-messages`; nur innerhalb von 24 h |
-| Löschen | `DELETE v1/chat/{token}/{messageId}` | 6 h-Grenze, ohne Grenze mit `delete-messages-unlimited` |
-| Gelesen markieren | `POST v1/chat/{token}/read` | `lastReadMessage`; `chat-read-marker` |
-| Ungelesen markieren | `DELETE v1/chat/{token}/read` | `chat-unread` |
-| Reaktionen | `GET`/`POST`/`DELETE v1/reaction/{token}/{messageId}` | Param `reaction`; `reactions` |
-| Mentions | `GET v1/chat/{token}/mentions` | `search`, `limit`; im Text `mentionId` statt `id` nutzen |
-| Teilnehmende | `GET v4/room/{token}/participants` | `includeStatus=1`; nur für Mention-Kontext/Info |
-| Benachrichtigungsstufe | `POST v4/room/{token}/notify` | `level` 0–3 |
-| Konversation anlegen | `POST v4/room` | `roomType` 1 (1:1, `invite` = User-ID) bzw. 2 (Gruppe, `roomName`); **[Annahme: Parameter aus `conversation.md` in Erinnerung, vor M2 gegen die Doku zu Talk 25 prüfen]** |
-| Teilnehmende hinzufügen | `POST v4/room/{token}/participants` | `newParticipant`, `source` (`users`, `groups` …); für Gruppen beim Anlegen **[Annahme, wie oben prüfen]** |
-| Personensuche | `GET /ocs/v2.php/core/autocomplete/get` | Suche nach Personen und Gruppen für „Neuer Chat“ **[ungeklärt: Parameter, die das Talk-Web-Frontend nutzt; vor M2 prüfen]** |
-| Nachrichtensuche | `GET /ocs/v2.php/search/providers/talk-message/search` | Unified Search von Nextcloud, nicht in der Talk-Doku. Gegen Talk 25 geprüft: `term`, `limit`, `cursor`; Einträge mit `title`, `subline` (Text) und `attributes.conversation`, `messageId`, `timestamp` (Strings) |
-| Geteilte Medien | `GET v1/chat/{token}/share/overview` | `rich-object-list-media` (optional) |
-| Datei-Vorschau | `GET /index.php/core/preview?fileId=…&x=…&y=…&a=1` | Nicht in der Talk-Doku belegt, gegen Talk 25 geprüft: funktioniert mit App-Passwort für Absender und Empfänger. Dateinachrichten haben den Text `{file}` und einen Parameter vom Typ `file` mit `id`, `name`, `size`, `mimetype`, `etag`, `link`, `preview-available`, `width`, `height` (Werte als Strings) |
-| Benachrichtigungen | `GET /ocs/v2.php/apps/notifications/api/v2/notifications` | `If-None-Match` mit ETag → 304; 204 = Polling stark drosseln; Header `X-Nextcloud-User-Status: dnd` → nicht anzeigen |
-| Benachrichtigung löschen | `DELETE …/notifications/{id}` | Wenn der Raum gelesen wurde |
-| Benutzerstatus | `GET /ocs/v2.php/apps/user_status/api/v1/user_status`, `PUT …/user_status/status` | `statusType`: online/away/dnd/invisible/offline |
-| Status anderer | `GET …/user_status/api/v1/statuses` | Optional; meist reicht `includeStatus` der Raumliste |
-| notify_push | WebSocket aus `capabilities.notify_push.endpoints.websocket` | Ereignisse `notify_notification`, `notify_file`, `notify_activity` |
-| HPB-Signalisierung | `GET /ocs/v2.php/apps/spreed/api/v3/signaling/settings` | Server, Ticket, `helloAuthParams` (Beta) |
+| Start login | `POST /index.php/login/v2` | Returns `login` URL (open in browser) and `poll.token`/`poll.endpoint` |
+| Poll login | `POST {poll.endpoint}` with `token` | 404 until done, 200 exactly once with `server`, `loginName`, `appPassword`; token valid for 20 min |
+| Logout | `DELETE /ocs/v2.php/core/apppassword` | On error, delete locally anyway |
+| Server status | `GET /status.php` | Reachability, version, maintenance mode before login |
+| OIDC discovery (method B) | `GET {issuer}/.well-known/openid-configuration` | At the company IdP: authorization, token, possibly revocation endpoint |
+| OIDC token (method B) | `POST {token_endpoint}` | `grant_type=authorization_code` with `code_verifier`, or `refresh_token` |
+| Capabilities | `GET /ocs/v2.php/cloud/capabilities` | Section `spreed` (features, `config.chat.max-length`, `read-privacy`, `typing-privacy`, `config.signaling.mode`), `notify_push` |
+| Conversation list | `GET v4/room` | `modifiedSince`, `noStatusUpdate=1`, `includeStatus=1`; header `X-Nextcloud-Talk-Hash` (if it changes, reload capabilities), `X-Nextcloud-Talk-Modified-Before`, `X-Nextcloud-Talk-Federation-Invites` |
+| Single conversation | `GET v4/room/{token}` | Brute-force protection on many 404s |
+| Messages (history) | `GET v1/chat/{token}` with `lookIntoFuture=0` | `limit` ≤ 200, `lastKnownMessageId`, header `X-Chat-Last-Given` as next offset; 304 = nothing older |
+| Messages (new, long-poll) | `GET v1/chat/{token}` with `lookIntoFuture=1` | `timeout` ≤ 30 (code), `setReadMarker=0`, `markNotificationsAsRead` (`chat-keep-notifications`); 304 = nothing new; 412 = lobby; header `X-Chat-Last-Common-Read` (`chat-read-status`) |
+| Context around message | `GET v1/chat/{token}/{messageId}/context` | Jump to reply/search hit; `chat-get-context`, `limit` ≤ 100 per direction |
+| Send | `POST v1/chat/{token}` | `message`, `replyTo`, `referenceId` (random SHA-256 value for dedup/outbox), `silent` (`silent-send`); 413 above `max-length` |
+| Edit | `PUT v1/chat/{token}/{messageId}` | `edit-messages`; only within 24 h |
+| Delete | `DELETE v1/chat/{token}/{messageId}` | 6 h limit, no limit with `delete-messages-unlimited` |
+| Mark as read | `POST v1/chat/{token}/read` | `lastReadMessage`; `chat-read-marker` |
+| Mark as unread | `DELETE v1/chat/{token}/read` | `chat-unread` |
+| Reactions | `GET`/`POST`/`DELETE v1/reaction/{token}/{messageId}` | Param `reaction`; `reactions` |
+| Mentions | `GET v1/chat/{token}/mentions` | `search`, `limit`; in the text, use `mentionId` instead of `id` |
+| Participants | `GET v4/room/{token}/participants` | `includeStatus=1`; only for mention context/info |
+| Notification level | `POST v4/room/{token}/notify` | `level` 0–3 |
+| Create conversation | `POST v4/room` | `roomType` 1 (1:1, `invite` = user ID) or 2 (group, `roomName`); **[Assumption: parameters from `conversation.md` from memory, check against the Talk 25 docs before M2]** |
+| Add participants | `POST v4/room/{token}/participants` | `newParticipant`, `source` (`users`, `groups` …); for groups when creating **[Assumption, check as above]** |
+| People search | `GET /ocs/v2.php/core/autocomplete/get` | Search for people and groups for "New chat" **[Unclear: parameters used by the Talk web frontend; check before M2]** |
+| Message search | `GET /ocs/v2.php/search/providers/talk-message/search` | Nextcloud Unified Search, not in the Talk docs. Checked against Talk 25: `term`, `limit`, `cursor`; entries with `title`, `subline` (text) and `attributes.conversation`, `messageId`, `timestamp` (strings) |
+| Shared media | `GET v1/chat/{token}/share/overview` | `rich-object-list-media` (optional) |
+| File preview | `GET /index.php/core/preview?fileId=…&x=…&y=…&a=1` | Not documented in the Talk docs, checked against Talk 25: works with an app password for sender and recipient. File messages have the text `{file}` and a parameter of type `file` with `id`, `name`, `size`, `mimetype`, `etag`, `link`, `preview-available`, `width`, `height` (values as strings) |
+| Notifications | `GET /ocs/v2.php/apps/notifications/api/v2/notifications` | `If-None-Match` with ETag → 304; 204 = throttle polling heavily; header `X-Nextcloud-User-Status: dnd` → do not show |
+| Delete notification | `DELETE …/notifications/{id}` | When the room has been read |
+| User status | `GET /ocs/v2.php/apps/user_status/api/v1/user_status`, `PUT …/user_status/status` | `statusType`: online/away/dnd/invisible/offline |
+| Status of others | `GET …/user_status/api/v1/statuses` | Optional; `includeStatus` of the room list is usually enough |
+| notify_push | WebSocket from `capabilities.notify_push.endpoints.websocket` | Events `notify_notification`, `notify_file`, `notify_activity` |
+| HPB signaling | `GET /ocs/v2.php/apps/spreed/api/v3/signaling/settings` | Server, ticket, `helloAuthParams` (beta) |
 
-### Mindestversion
+### Minimum version
 
-- Unterstützte Nextcloud-Versionen im Dezember 2026:
+- Supported Nextcloud versions in December 2026:
   - 33: EOL 2027-02
   - 34: EOL 2027-06
   - 35: EOL 2027-09
-- Talk N gehört zu Nextcloud N+10.
-- Der Zielserver läuft mit Talk 25.0.8.
-- **Festgelegt:** Nextcloud 33 / Talk 23 als Untergrenze, damit alle unterstützten Nextcloud-Versionen funktionieren. Funktionen werden dennoch strikt per Capability ein- und ausgeschaltet.
-- Technische Untergrenze, falls ältere Server nötig sind: Talk 19 / NC 29 (`edit-messages`, `delete-messages-unlimited`, `federation-v1`).
-- Ältere Server führen zu einem klaren Hinweis „Server zu alt“. Das Gleiche gilt für HTTP 426 vom Server.
+- Talk N belongs to Nextcloud N+10.
+- The target server runs Talk 25.0.8.
+- **Decided:** Nextcloud 33 / Talk 23 as the lower bound, so that all supported Nextcloud versions work. Features are still strictly enabled and disabled per capability.
+- Technical lower bound, if older servers are needed: Talk 19 / NC 29 (`edit-messages`, `delete-messages-unlimited`, `federation-v1`).
+- Older servers lead to a clear notice "Server too old". The same applies to HTTP 426 from the server.
 
-## 5. Lokales Datenmodell und Cache
+## 5. Local data model and cache
 
-SQLite pro Account unter `$XDG_DATA_HOME/talkfast/<account-id>/`, mit WAL-Modus.
+SQLite per account under `$XDG_DATA_HOME/talkfast/<account-id>/`, in WAL mode.
 
-| Tabelle | Wichtige Spalten |
+| Table | Key columns |
 |---|---|
 | `account` | id, server_url, login_name, user_id, display_name, capabilities_json, talk_hash, modified_before |
 | `room` | token (PK), type, name, display_name, last_activity, unread_messages, unread_mention, last_read_message, last_common_read, notification_level, read_only, permissions, is_archived, is_favorite, status_json, last_message_id, updated_at |
 | `message` | (room_token, id) PK, actor_type, actor_id, actor_display_name, timestamp, message, message_parameters_json, message_type, system_message, parent_id, reference_id, last_edit_timestamp, deleted, reactions_json, reactions_self_json |
-| `room_window` | room_token, oldest_known_id, newest_known_id, has_more_older: lückenlose Bereiche je Raum, um Lücken zu erkennen |
+| `room_window` | room_token, oldest_known_id, newest_known_id, has_more_older: contiguous ranges per room, to detect gaps |
 | `outbox` | local_id, room_token, reference_id, message, reply_to, silent, state (pending/sending/failed), attempts, created_at |
-| `notification_seen` | notification_id, room_token, shown_at: Dedup |
-| `attachment_cache` | file_id, etag, path, size, last_access: LRU, Größenlimit |
+| `notification_seen` | notification_id, room_token, shown_at: dedup |
+| `attachment_cache` | file_id, etag, path, size, last_access: LRU, size limit |
 
-- Indizes auf `message(room_token, id DESC)` und `room(last_activity DESC)`.
-- Volltextsuche lokal über FTS5 ist optional in Beta.
+- Indexes on `message(room_token, id DESC)` and `room(last_activity DESC)`.
+- Local full-text search via FTS5 is optional in beta.
 
-### Offline-Verhalten
+### Offline behavior
 
-- Raumliste und bereits geladene Nachrichten sind ohne Netz lesbar. Ein Banner zeigt „Offline, zuletzt synchronisiert …“.
-- Senden offline:
-  - Die Nachricht geht in die Outbox und wird als „wird gesendet“ angezeigt.
-  - Nach dem Reconnect wird gesendet, mit derselben `referenceId`.
-  - Erscheint die `referenceId` im Long-Poll, wird der Outbox-Eintrag ersetzt. So entstehen keine Duplikate.
-- Lesemarker offline:
-  - Er wird lokal gesetzt und später übertragen.
-  - Lokal gilt der höchste Wert, weil der Server nicht monoton hält (Wolkenfunk `read_high`).
-- Bearbeiten, Löschen und Reaktionen sind nur online möglich.
+- The room list and already loaded messages are readable without a network. A banner shows "Offline, last synchronized …".
+- Sending offline:
+  - The message goes into the outbox and is shown as "sending".
+  - After reconnecting it is sent, with the same `referenceId`.
+  - When the `referenceId` appears in the long-poll, the outbox entry is replaced. This prevents duplicates.
+- Read marker offline:
+  - It is set locally and transmitted later.
+  - Locally the highest value wins, because the server does not keep it monotonic (Wolkenfunk `read_high`).
+- Editing, deleting and reactions are only possible online.
 
-### Datenschutz
+### Privacy
 
-- Chatinhalte liegen im Klartext auf dem Server. Lokal liegen sie zusätzlich in SQLite.
-- **Entschieden:** SQLCipher mit zufälligem Schlüssel im Secret Service, wie bei ZapFast. Fehlt der Schlüssel, startet die App nicht stillschweigend mit einem neuen Archiv.
-  - Ist der Schlüssel verloren, wird der Cache verworfen und neu vom Server geladen. Das ist ohne Datenverlust möglich, weil der Server die Quelle der Wahrheit ist. Vorher fragt die App nach.
-- Das kostet Startzeit **[Annahme: gering, in M0 messen]**.
-- Rückfallweg, falls SQLCipher die Ziele verfehlt oder sich nicht sauber paketieren lässt: unverschlüsselter Cache nur nach ausdrücklicher Zustimmung in den Einstellungen.
-- Logs enthalten keine Nachrichtentexte, Tokens oder Passwörter.
+- Chat contents are stored in plain text on the server. Locally they are additionally stored in SQLite.
+- **Decided:** SQLCipher with a random key in the Secret Service, as in ZapFast. If the key is missing, the app does not silently start with a new archive.
+  - If the key is lost, the cache is discarded and reloaded from the server. This is possible without data loss, because the server is the source of truth. The app asks first.
+- This costs startup time **[Assumption: small, measure in M0]**.
+- Fallback, if SQLCipher misses the targets or cannot be packaged cleanly: unencrypted cache only after explicit consent in the settings.
+- Logs contain no message texts, tokens or passwords.
 
-## 6. UI-Konzept
+## 6. UI concept
 
 ### Layout
 
-- **Breit:** zwei Spalten.
-  - Links die Konversationsliste mit Avatar/Initialen, Name, letzter Nachricht, Zeit, Unread-Badge und Mention-Marke. Darüber Suche und Filter (Ungelesen, Favoriten, Archiv).
-  - Rechts der Chat mit Kopfzeile (Name, Status, Menü), virtualisiertem Nachrichtenverlauf und Eingabefeld (mehrzeilig, Antwort-Vorschau, Mention-Popup).
-- **Schmal** (z. B. halber Bildschirm): eine Spalte mit Navigation „Liste → Chat“ (`AdwNavigationSplitView` bzw. Äquivalent). Kein horizontales Scrollen.
-- **Nachrichten:**
-  - Aufeinanderfolgende Nachrichten derselben Person werden gruppiert.
-  - Datumstrenner, Linie „Neue Nachrichten“ ab dem Lesemarker.
-  - Systemnachrichten gedämpft.
-  - Antworten mit zitiertem Elternteil; ein Klick springt per Context-API dorthin.
-  - Reaktionen als Chips.
-- **Scroll-Verhalten:**
-  - Unten verankert, solange man unten ist. Beim Nachladen älterer Nachrichten bleibt die Position stabil.
-  - „Nach unten“-Button mit Zähler neuer Nachrichten.
+- **Wide:** two columns.
+  - On the left, the conversation list with avatar/initials, name, last message, time, unread badge and mention marker. Above it, search and filters (unread, favorites, archive).
+  - On the right, the chat with header (name, status, menu), virtualized message history and input field (multi-line, reply preview, mention popup).
+- **Narrow** (e.g. half the screen): one column with navigation "list → chat" (`AdwNavigationSplitView` or equivalent). No horizontal scrolling.
+- **Messages:**
+  - Consecutive messages from the same person are grouped.
+  - Date separators, a "New messages" line from the read marker.
+  - System messages muted.
+  - Replies with the quoted parent; a click jumps there via the context API.
+  - Reactions as chips.
+- **Scroll behavior:**
+  - Anchored to the bottom as long as you are at the bottom. When loading older messages, the position stays stable.
+  - "Scroll to bottom" button with a counter of new messages.
 
-### Tastenkürzel
+### Keyboard shortcuts
 
-**[Annahme]** Vorschlag, angelehnt an verbreitete Chat-Clients.
+**[Assumption]** Proposal, based on common chat clients.
 
-| Kürzel | Aktion |
+| Shortcut | Action |
 |---|---|
-| `Ctrl+K` | Schnellwechsler für Konversationen |
-| `Alt+↑/↓` | Vorherige/nächste Konversation |
-| `Alt+Shift+↑/↓` | Nächste ungelesene |
-| `Ctrl+F` | Suche |
-| `Enter` / `Shift+Enter` | Senden / Zeilenumbruch |
-| `↑` im leeren Eingabefeld | Letzte eigene Nachricht bearbeiten |
-| `Ctrl+R` | Auf fokussierte Nachricht antworten |
-| `Esc` | Antwort/Popup schließen, sonst Fokus zur Liste |
-| `Ctrl+,` | Einstellungen |
-| `Ctrl+Q` | Beenden |
-| `Ctrl+W` | In den Tray schließen |
-| `F6` | Zwischen Liste, Verlauf und Eingabe wechseln |
+| `Ctrl+K` | Quick switcher for conversations |
+| `Alt+↑/↓` | Previous/next conversation |
+| `Alt+Shift+↑/↓` | Next unread |
+| `Ctrl+F` | Search |
+| `Enter` / `Shift+Enter` | Send / line break |
+| `↑` in the empty input field | Edit last own message |
+| `Ctrl+R` | Reply to focused message |
+| `Esc` | Close reply/popup, otherwise focus to the list |
+| `Ctrl+,` | Settings |
+| `Ctrl+Q` | Quit |
+| `Ctrl+W` | Close to the tray |
+| `F6` | Switch between list, history and input |
 
-- Alle Kürzel stehen in einem Hilfe-Dialog (`Ctrl+?`).
-- Kein Kürzel ohne Alternative über Menü oder Buttons.
+- All shortcuts are listed in a help dialog (`Ctrl+?`).
+- No shortcut without an alternative via menu or buttons.
 
 ### Themes
 
-- Hell und dunkel folgen der System-Einstellung (`org.freedesktop.appearance.color-scheme` über das Portal). Eine manuelle Übersteuerung ist möglich.
-- Hochkontrast wird respektiert.
-- Systemschriftgröße und Textskalierung werden übernommen. Bei 200 % Zoom gibt es keinen Inhaltsverlust.
+- Light and dark follow the system setting (`org.freedesktop.appearance.color-scheme` via the portal). A manual override is possible.
+- High contrast is respected.
+- System font size and text scaling are adopted. At 200 % zoom there is no loss of content.
 
-### Barrierefreiheit (BITV 2.0 / WCAG 2.1 AA)
+### Accessibility (BITV 2.0 / WCAG 2.1 AA)
 
-- Jede Aktion ist per Tastatur erreichbar.
-  - Logische Tab-Reihenfolge, sichtbarer Fokusrahmen, keine Fokusfallen.
-  - Dialoge setzen den Fokus beim Öffnen und stellen ihn beim Schließen wieder her.
-- Zugängliche Namen:
-  - Icon-Buttons haben Namen.
-  - Avatare sind dekorativ.
-  - Das Unread-Badge wird als Text angesagt („3 ungelesen, 1 Erwähnung“).
-- Neue Nachrichten im offenen Chat werden über eine Live-Region bzw. `gtk_accessible_announce()` angesagt, gedrosselt. Fokus und Lesemarker springen dabei nicht.
-- Nachrichtenverlauf als Liste mit Elementen „Name, Zeit, Text, Reaktionen“.
-- **Bewusste Einschränkung:**
-  - Der Nachrichtentext wird aus Performance-Gründen von einem eigenen Widget gezeichnet, nicht von `GtkLabel` (Messwerte in `spikes/gtk-chat/README.md`).
-  - Das Widget stellt keinen Accessible Text (`GtkAccessibleText`) bereit. Zeichen- und wortweises Lesen innerhalb einer Nachricht ist mit Orca daher nicht möglich.
-  - Zugängliche Alternative: Jede Nachricht wird als Ganzes über das Accessible Label ihrer Zeile vorgelesen („Name, Zeit: Text“).
-  - Die Funktion „Nachricht kopieren“ (Kontextmenü und Tastenkürzel) muss den Text auch ohne Markieren verfügbar machen.
-  - Die Einschränkung wird in die Erklärung zur Barrierefreiheit aufgenommen.
-- Auch Nachrichten außerhalb des sichtbaren Bereichs müssen erreichbar sein. Das wird in M0 je Toolkit geprüft, Abnahmekriterium.
-- Kontraste:
-  - Text 4,5:1, UI-Elemente 3:1.
-  - Status und Unread nie nur über Farbe, sondern zusätzlich Icon oder Text.
-- Formulare (Login, Einstellungen): sichtbare Labels, Fehler am Feld, verständlich formuliert.
-- Prüfung mit Orca (GNOME und KDE), Accerciser und einem Kontrast-Tool. Alles, was nicht erfüllbar ist, kommt in eine Erklärung zur Barrierefreiheit, zusammen mit einer Alternative.
+- Every action is reachable by keyboard.
+  - Logical tab order, visible focus ring, no focus traps.
+  - Dialogs set the focus when opening and restore it when closing.
+- Accessible names:
+  - Icon buttons have names.
+  - Avatars are decorative.
+  - The unread badge is announced as text ("3 unread, 1 mention").
+- New messages in the open chat are announced via a live region or `gtk_accessible_announce()`, throttled. Focus and read marker do not jump.
+- Message history as a list with items "name, time, text, reactions".
+- **Deliberate limitation:**
+  - For performance reasons, the message text is drawn by a custom widget, not by `GtkLabel` (measurements in `spikes/gtk-chat/README.md`).
+  - The widget does not provide accessible text (`GtkAccessibleText`). Character- and word-wise reading within a message is therefore not possible with Orca.
+  - Accessible alternative: each message is read as a whole via the accessible label of its row ("name, time: text").
+  - The "Copy message" function (context menu and keyboard shortcut) must make the text available without selecting it.
+  - The limitation is included in the accessibility statement.
+- Messages outside the visible area must also be reachable. This is checked per toolkit in M0, acceptance criterion.
+- Contrast:
+  - Text 4.5:1, UI elements 3:1.
+  - Status and unread never by color alone, but additionally by icon or text.
+- Forms (login, settings): visible labels, errors at the field, understandable wording.
+- Testing with Orca (GNOME and KDE), Accerciser and a contrast tool. Everything that cannot be fulfilled goes into an accessibility statement, together with an alternative.
 
-### Sprache
+### Language
 
-- Deutsch und Englisch ab M1, über `gettext` (im GNOME-Umfeld und auf Flathub üblich **[Annahme]**).
-- Die Sprache folgt der Systemsprache, Fallback Englisch.
-- Datums- und Zahlenformate nach Locale.
+- German and English from M1, via `gettext` (common in the GNOME ecosystem and on Flathub **[Assumption]**).
+- The language follows the system language, fallback English.
+- Date and number formats according to locale.
 
-## 7. Performance-Ziele und Messung
+## 7. Performance targets and measurement
 
-Hardware-Referenz für alle Messungen ist noch festzulegen, z. B. ein Mittelklasse-Laptop, **[Annahme]**.
+The hardware reference for all measurements is still to be defined, e.g. a mid-range laptop, **[Assumption]**.
 
-| Ziel | Wert | Messung |
+| Target | Value | Measurement |
 |---|---|---|
-| Kaltstart bis erstes Frame mit Inhalten aus dem Cache | < 1 s (Ziel < 500 ms) | Zeitstempel beim Prozessstart → erstes Frame mit Raumliste (Log-Marke); `hyperfine` über einen `--measure-startup`-Modus, der nach dem ersten Frame beendet; 20 Läufe nach `drop_caches` (kalt) und ohne (warm) |
-| Warmstart (zweiter Aufruf) | < 150 ms bis Fenster im Vordergrund | Single-Instance-Übergabe über D-Bus |
-| Idle-RAM nach 5 min, 1 Account, 200 Räume, 1 offener Chat | PSS < 100 MB (Ziel < 60 MB) | `/proc/<pid>/smaps_rollup` (PSS, nicht RSS, wegen Grafiktreiber-Mappings); Renderer-Varianten vergleichen (GSK GL/Vulkan/Cairo bzw. wgpu/glow) |
-| Idle-CPU | ~0 % und keine Wakeups ohne Ereignis | `pidstat -u 1`, `powertop`; Long-Poll-Wartezeit darf keine Frames erzeugen |
-| Scrollen | 60 fps bzw. Bildwiederholrate, keine Frames > 16,7 ms bei 50 000 Nachrichten | Synthetischer Chat (Generator schreibt SQLite); automatisches Scrollen; Frame-Zeiten über GTK-Inspector/Sysprof bzw. `puffin` |
-| Raumwechsel | < 100 ms bis Inhalt sichtbar | Log-Zeitstempel Command → gerendert |
-| Senden (lokales Echo) | < 50 ms | dito |
-| Binary-/Paketgröße | wird erfasst, kein hartes Ziel | CI-Artefakt |
+| Cold start to first frame with content from the cache | < 1 s (target < 500 ms) | Timestamp at process start → first frame with room list (log marker); `hyperfine` via a `--measure-startup` mode that exits after the first frame; 20 runs after `drop_caches` (cold) and without (warm) |
+| Warm start (second invocation) | < 150 ms until window in foreground | Single-instance handover via D-Bus |
+| Idle RAM after 5 min, 1 account, 200 rooms, 1 open chat | PSS < 100 MB (target < 60 MB) | `/proc/<pid>/smaps_rollup` (PSS, not RSS, because of graphics driver mappings); compare renderer variants (GSK GL/Vulkan/Cairo or wgpu/glow) |
+| Idle CPU | ~0 % and no wakeups without an event | `pidstat -u 1`, `powertop`; long-poll waiting time must not produce frames |
+| Scrolling | 60 fps or refresh rate, no frames > 16.7 ms with 50 000 messages | Synthetic chat (generator writes SQLite); automatic scrolling; frame times via GTK Inspector/Sysprof or `puffin` |
+| Room switch | < 100 ms until content visible | Log timestamp command → rendered |
+| Send (local echo) | < 50 ms | ditto |
+| Binary/package size | recorded, no hard target | CI artifact |
 
-- Die Werte sind **[Annahme]**: Zielvorgaben, keine Messwerte.
-- Messungen laufen ab M1 in CI als Regressionstest mit Toleranz, damit Verschlechterungen auffallen.
+- The values are **[Assumption]**: targets, not measurements.
+- From M1, measurements run in CI as a regression test with tolerance, so that regressions are noticed.
 
-### Messung M1 (2026-12-15)
+### Measurement M1 (2026-12-15)
 
-Gerät: Laptop mit Intel Core i5-1335U, 15 GB RAM, CPU-Governor `powersave`. App im Release-Build in einem virtuellen KWin (Wayland), lokaler Nextcloud 35 mit 215 Räumen und einem Raum mit 5000 Nachrichten. Ablauf in `README.md`, Abschnitt „Performance messen“.
+Device: laptop with Intel Core i5-1335U, 15 GB RAM, CPU governor `powersave`. App as release build in a virtual KWin (Wayland), local Nextcloud 35 with 215 rooms and one room with 5000 messages. Procedure in `README.md`, section "Measure performance".
 
-| Ziel | Ergebnis (Median) | Bewertung |
+| Target | Result (median) | Assessment |
 |---|---|---|
-| Start bis Raumliste aus dem Cache < 1 s (Ziel < 500 ms) | 348 ms (Vulkan), 311 ms (Cairo); erstes Fenster nach 252 / 209 ms | erreicht |
-| Idle-PSS < 100 MB (Ziel < 60 MB), 5 min, offener Raum | 67,8 MB (Vulkan), 63,1 MB (Cairo) | Grenze erreicht, Ziel knapp verfehlt |
-| Idle-CPU ~0 % | 0,12 % (Long-Poll und Benachrichtigungsabfrage) | erreicht |
-| Scrollen ohne Ruckler | 30 s mit 1000 px/s: p99 16,7 ms, 0,1–0,4 % Bilder über 1,5× Median, kein Warten am oberen Rand | erreicht |
-| Binary-Größe | 10,7 MB | erfasst |
+| Start to room list from the cache < 1 s (target < 500 ms) | 348 ms (Vulkan), 311 ms (Cairo); first window after 252 / 209 ms | met |
+| Idle PSS < 100 MB (target < 60 MB), 5 min, open room | 67.8 MB (Vulkan), 63.1 MB (Cairo) | limit met, target narrowly missed |
+| Idle CPU ~0 % | 0.12 % (long-poll and notification polling) | met |
+| Scrolling without jank | 30 s at 1000 px/s: p99 16.7 ms, 0.1–0.4 % frames above 1.5× median, no waiting at the top edge | met |
+| Binary size | 10.7 MB | recorded |
 
-Nicht gemessen: Kaltstart nach `drop_caches`, Warmstart über D-Bus, Raumwechsel, lokales Echo beim Senden, Scrollen bei 50 000 Nachrichten.
+Not measured: cold start after `drop_caches`, warm start via D-Bus, room switch, local echo when sending, scrolling with 50 000 messages.
 
-## 8. Meilensteine
+## 8. Milestones
 
-Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit und Team feststehen.
+Effort estimates are deliberately omitted. They follow after M0, once toolkit and team are settled.
 
-### M0 – Spike und Toolkit-Entscheidung
+### M0 – Spike and toolkit decision
 
-- Ein Wegwerf-Prototyp in GTK4 mit:
-  - Fenster
-  - virtualisierter Liste mit 50 000 Nachrichten unterschiedlicher Höhe und Farb-Emoji
-  - Eingabefeld
-- Messen: Kaltstart, PSS, Idle-CPU, Scroll-Frame-Zeiten.
-- Prüfen:
-  - Orca liest Liste und Nachrichten und erreicht Elemente außerhalb des sichtbaren Bereichs.
-  - fcitx5/ibus mit Compose.
-  - 125 % Fractional Scaling auf GNOME und KDE, Wayland und X11.
-  - RTL-Text.
-- Auth-Spike gegen den Firmenserver (Testkonto):
-  - Leitet die Login-Flow-v2-Seite zum Firmen-IdP weiter, und liefert sie danach ein App-Passwort?
-  - Blockiert eine Admin-Richtlinie App-Passwörter (`auth_can_create_app_token`)?
-  - Verfahren B: Wird das IdP-Token von Nextcloud akzeptiert, und wie viele Sessions entstehen beim Long-Polling?
-- HPB-Spike: Verbindung mit `hello` v2, `roomlist`-Ereignisse, Chat-Ereignisse nach Room-Join; Nebenwirkungen auf Präsenz und Benachrichtigungen beobachten.
-- Repository mit `LICENSE` (GPL-3.0-or-later) anlegen; Lizenzen der Abhängigkeiten auf Verträglichkeit prüfen (z. B. mit `cargo-deny`).
-- Ergebnis: Entscheidungsnotiz (ADR) mit Messwerten.
+- A throwaway prototype in GTK4 with:
+  - window
+  - virtualized list with 50 000 messages of varying height and color emoji
+  - input field
+- Measure: cold start, PSS, idle CPU, scroll frame times.
+- Check:
+  - Orca reads list and messages and reaches items outside the visible area.
+  - fcitx5/ibus with Compose.
+  - 125 % fractional scaling on GNOME and KDE, Wayland and X11.
+  - RTL text.
+- Auth spike against the company server (test account):
+  - Does the Login Flow v2 page redirect to the company IdP, and does it then return an app password?
+  - Does an admin policy block app passwords (`auth_can_create_app_token`)?
+  - Method B: Does Nextcloud accept the IdP token, and how many sessions are created during long-polling?
+- HPB spike: connection with `hello` v2, `roomlist` events, chat events after room join; observe side effects on presence and notifications.
+- Create the repository with `LICENSE` (GPL-3.0-or-later); check the licenses of dependencies for compatibility (e.g. with `cargo-deny`).
+- Result: decision record (ADR) with measurements.
 
-### M1 – MVP (nur lesen und senden, ein Account)
+### M1 – MVP (read and send only, one account)
 
-- Workspace, CI (fmt, clippy, Tests), `talk-api` mit den Basisendpunkten.
-- Login Flow v2 (inkl. SSO über den Firmen-IdP), manuelles App-Passwort, Keyring, Logout; Schnittstelle `Credentials` bereits für Bearer ausgelegt.
-- Capabilities-Abfrage, Prüfung der Mindestversion.
-- SQLite-Schema mit SQLCipher, Migrationen, DB-Thread.
-- i18n-Gerüst mit Deutsch und Englisch.
-- Raumliste mit Delta- und Vollabfrage, Long-Poll auf den offenen Chat, Historie nachladen.
-- Senden mit Outbox und `referenceId`, Antworten (`replyTo`).
-- Lesemarker setzen; Unread-Zähler.
-- Desktop-Benachrichtigungen per Notifications-API-Polling mit ETag.
-- Kaltstart aus dem Cache; Offline-Banner.
-- Grundlegende Barrierefreiheit (Tastatur, Namen, Fokus); hell/dunkel.
-- Paket: AppImage oder Tarball für interne Tests.
+- Workspace, CI (fmt, clippy, tests), `talk-api` with the basic endpoints.
+- Login Flow v2 (incl. SSO via the company IdP), manual app password, keyring, logout; interface `Credentials` already designed for bearer.
+- Capabilities query, minimum version check.
+- SQLite schema with SQLCipher, migrations, DB thread.
+- i18n scaffolding with German and English.
+- Room list with delta and full query, long-poll on the open chat, loading history.
+- Sending with outbox and `referenceId`, replies (`replyTo`).
+- Setting the read marker; unread counter.
+- Desktop notifications via Notifications API polling with ETag.
+- Cold start from the cache; offline banner.
+- Basic accessibility (keyboard, names, focus); light/dark.
+- Package: AppImage or tarball for internal tests.
 
 ### M2 – Beta
 
-- ~~OAuth 2.0 / OIDC direkt gegen den Firmen-IdP (Verfahren B)~~: zurückgestellt, siehe „Entscheidungen“.
-- Erwähnungen mit Autocomplete; Markdown-Grundformatierung, Links, Mentions als Chips.
-- Reaktionen; Bearbeiten und Löschen eigener Nachrichten; Als-ungelesen-markieren.
-- Dateianhänge anzeigen: Vorschau, extern öffnen (Portal OpenURI); Klärung von Preview und `messageParameters`.
-- notify_push-Anbindung; Polling bleibt als Fallback. HPB-WebSocket zurückgestellt (Abschnitt 3, Sync-Strategie).
-- Tray mit Badge, Single Instance, Autostart (Portal Background).
-- Benutzerstatus setzen; Status in 1:1-Räumen anzeigen; Benachrichtigungsstufe je Raum.
-- Neue Konversation: Dialog „Neuer Chat“ mit Personensuche; 1:1 und Gruppe (Name, Teilnehmende); bestehender 1:1-Chat wird geöffnet statt doppelt angelegt.
-- Nachrichtensuche über die Unified Search des Servers (ganzer Verlauf statt nur Cache; lokale FTS5-Suche entfällt vorerst), Schnellwechsler `Ctrl+K`.
-- Volle Barrierefreiheits-Prüfung mit Orca; Kontrast-Audit; Live-Regionen.
-- Performance-Regressionstests in CI.
-- Build für interne Tests (z. B. Flatpak-Bundle oder Tarball).
+- ~~OAuth 2.0 / OIDC directly against the company IdP (method B)~~: deferred, see "Decisions".
+- Mentions with autocomplete; basic Markdown formatting, links, mentions as chips.
+- Reactions; editing and deleting own messages; mark as unread.
+- Show file attachments: preview, open externally (portal OpenURI); clarification of preview and `messageParameters`.
+- notify_push integration; polling remains as fallback. HPB WebSocket deferred (section 3, sync strategy).
+- Tray with badge, single instance, autostart (portal Background).
+- Set user status; show status in 1:1 rooms; notification level per room.
+- New conversation: "New chat" dialog with people search; 1:1 and group (name, participants); an existing 1:1 chat is opened instead of created twice.
+- Message search via the server's Unified Search (whole history instead of only the cache; local FTS5 search dropped for now), quick switcher `Ctrl+K`.
+- Full accessibility check with Orca; contrast audit; live regions.
+- Performance regression tests in CI.
+- Build for internal tests (e.g. Flatpak bundle or tarball).
 
 ### M3 – Release 1.0
 
-- Federation-Räume (Anzeige, Einladungen), Archiv, Threads lesend (je Capability).
-- Übersetzungen de/en vollständig; Erklärung zur Barrierefreiheit.
-- Paketierung: Kanäle (Flathub, `.deb`, AUR, AppImage) werden zu diesem Zeitpunkt festgelegt; reproduzierbare Release-Builds, signierte Artefakte.
-- Absturzberichte nur lokal bzw. opt-in; Doku (README, Bedienhilfe, Tastenkürzel).
-- Optional: ARM64-Build.
+- Federation rooms (display, invitations), archive, threads read-only (per capability).
+- Translations de/en complete; accessibility statement.
+- Packaging: channels (Flathub, `.deb`, AUR, AppImage) are decided at this point; reproducible release builds, signed artifacts.
+- Crash reports only local or opt-in; docs (README, user help, keyboard shortcuts).
+- Optional: ARM64 build.
 
-## 9. Risiken und offene Fragen
+## 9. Risks and open questions
 
-| Thema | Risiko / offene Frage | Umgang |
+| Topic | Risk / open question | Handling |
 |---|---|---|
-| Long-Poll-Timeout | Doku nennt max. 60 s, Code begrenzt auf 30 s | Mit 30 s planen, Verhalten gegen Server testen |
-| Serverlast und Rate-Limits | Kein dokumentiertes Senden-Rate-Limit; 429 bei Brute-Force-Schutz (z. B. viele 404 auf Raum-Tokens); Polling vieler Clients belastet den Server | Nur den offenen Raum long-pollen; Raumliste per Delta; exponentielles Backoff; bei 429 `Retry-After` beachten **[ungeklärt: ob der Header gesendet wird]**; keine automatischen Wiederholungen auf 404 von Raum-Tokens |
-| Präsenz | Jede Abfrage ohne `noStatusUpdate=1` setzt den Nutzer online | Überall `noStatusUpdate=1`; Online-Status nur bei Aktivität |
-| Benachrichtigungsunterdrückung | **[ungeklärt]** Ob der Server Benachrichtigungen für Räume unterdrückt, in denen der Client per Join „aktiv“ ist, und ob ein Join für reinen Chat nötig ist | MVP ohne Join; in M2 gegen den Server testen |
-| HPB-Signalisierung | Liefert ohne Raumbeitritt keine Nachrichten-Ereignisse; Beitritt unterdrückt Benachrichtigungen | Zurückgestellt; höchstens später für den offenen Chat |
-| notify_push | Nicht auf jedem Server installiert; liefert keine Chat-Ereignisse; ob Talk `notify_custom` sendet, ist **[ungeklärt]** | Nur als Auslöser für Abrufe nutzen |
-| Mobile-Push-Proxy | Nur FCM/APNs, für Desktop nicht nutzbar | Nicht verwenden |
-| Serverversionen | Felder und Verhalten ändern sich zwischen Talk-Versionen; NC 33 ist ab 2027-02 EOL | Capability-Schalter; CI gegen NC 33/34/35; JSON tolerant parsen (unbekannte Felder ignorieren, optionale Felder) |
-| Dateianhänge | Preview-Endpunkt und `messageParameters`-Format für `file` nicht in der Talk-Doku belegt; gegen Talk 25 geprüft (Abschnitt 4), kann sich in künftigen Versionen ändern | Felder tolerant lesen; ohne Vorschau bleibt der Button „In Nextcloud öffnen“ |
-| E2E-Verschlüsselung | Talk-Chat ist nicht E2E-verschlüsselt (spreed#1437 offen); Anrufe ggf. schon, nicht relevant | Kein Client-Aufwand; lokalen Cache verschlüsseln (Abschnitt 5) |
-| Federation | 406/422 bei föderierten Räumen ohne passende Capability bzw. bei nicht erreichbarem Remote-Server; Details zu `remoteServer` **[ungeklärt]** | Fehler verständlich anzeigen; Federation-Funktionen erst in M3 |
-| Toolkit-Reife | GTK4: Unschärfe bei Fractional Scaling (offene Bugs); RAM mit GPU-Renderer | M0-Spike mit harten Kriterien; Renderer-Varianten messen; Kern UI-unabhängig halten |
-| Lizenz | Projekt steht unter GPL-3.0-or-later. AGPL-Code (Wolkenfunk) wird nicht übernommen, weil das die Lizenz des Ganzen auf AGPL ändern würde | Nur Verhalten nachbauen, eigenen Code schreiben; Abhängigkeiten mit `cargo-deny` prüfen |
-| SSO über Login Flow v2 | Dass die Login-Flow-Seite der `user_oidc`-Weiterleitung folgt, ist plausibel, aber nicht dokumentiert **[ungeklärt]**; Admin-Richtlinien können App-Passwörter sperren; Berichte über Abmeldungen nach ~10 min bei Desktop-Clients mit `user_oidc` (Issue #1152, offen) | Auth-Spike in M0 gegen den Firmenserver |
-| OIDC-Bearer | Eine Session pro Request (`user_oidc` #1584); Token-Ablauf mitten im Long-Poll; IdP muss Loopback-Redirects mit beliebigem Port erlauben und `aud` passend setzen | Experimentell hinter Einstellung; Refresh vor Ablauf; bei 401 einmal erneuern, dann erneut anmelden lassen |
-| Kontosperrung im IdP | App-Passwort (Verfahren A) bleibt evtl. gültig, bis Nextcloud es widerruft | Mit Admin klären; ggf. Verfahren B bevorzugen, sobald stabil |
-| Keyring | Kein Secret-Service-Dienst aktiv (z. B. minimale WMs) | Klare Fehlermeldung mit Anleitung; kein Klartext-Fallback ohne ausdrückliche Zustimmung |
+| Long-poll timeout | Docs state max. 60 s, code limits to 30 s | Plan with 30 s, test behavior against the server |
+| Server load and rate limits | No documented send rate limit; 429 from brute-force protection (e.g. many 404s on room tokens); polling by many clients loads the server | Long-poll only the open room; room list via delta; exponential backoff; on 429 respect `Retry-After` **[Unclear: whether the header is sent]**; no automatic retries on 404 for room tokens |
+| Presence | Every request without `noStatusUpdate=1` sets the user online | `noStatusUpdate=1` everywhere; online status only on activity |
+| Notification suppression | **[Unclear]** Whether the server suppresses notifications for rooms in which the client is "active" via join, and whether a join is needed for chat only | MVP without join; test against the server in M2 |
+| HPB signaling | Delivers no message events without joining the room; joining suppresses notifications | Deferred; at most later for the open chat |
+| notify_push | Not installed on every server; delivers no chat events; whether Talk sends `notify_custom` is **[Unclear]** | Use only as a trigger for fetches |
+| Mobile push proxy | Only FCM/APNs, not usable for desktop | Do not use |
+| Server versions | Fields and behavior change between Talk versions; NC 33 is EOL from 2027-02 | Capability switches; CI against NC 33/34/35; parse JSON tolerantly (ignore unknown fields, optional fields) |
+| File attachments | Preview endpoint and `messageParameters` format for `file` not documented in the Talk docs; checked against Talk 25 (section 4), may change in future versions | Read fields tolerantly; without a preview, the "Open in Nextcloud" button remains |
+| E2E encryption | Talk chat is not E2E-encrypted (spreed#1437 open); calls possibly are, not relevant | No client effort; encrypt the local cache (section 5) |
+| Federation | 406/422 for federated rooms without a matching capability or with an unreachable remote server; details on `remoteServer` **[Unclear]** | Show errors understandably; federation features only in M3 |
+| Toolkit maturity | GTK4: blurriness with fractional scaling (open bugs); RAM with GPU renderer | M0 spike with hard criteria; measure renderer variants; keep the core UI-independent |
+| License | The project is under GPL-3.0-or-later. AGPL code (Wolkenfunk) is not taken over, because that would change the license of the whole to AGPL | Only reproduce behavior, write own code; check dependencies with `cargo-deny` |
+| SSO via Login Flow v2 | That the Login Flow page follows the `user_oidc` redirect is plausible but not documented **[Unclear]**; admin policies can block app passwords; reports of logouts after ~10 min for desktop clients with `user_oidc` (issue #1152, open) | Auth spike in M0 against the company server |
+| OIDC bearer | One session per request (`user_oidc` #1584); token expiry in the middle of a long-poll; the IdP must allow loopback redirects with any port and set `aud` correctly | Experimental behind a setting; refresh before expiry; on 401 renew once, then ask to log in again |
+| Account lock in the IdP | App password (method A) may stay valid until Nextcloud revokes it | Clarify with the admin; possibly prefer method B once stable |
+| Keyring | No Secret Service daemon active (e.g. minimal WMs) | Clear error message with instructions; no plain-text fallback without explicit consent |
 
-## 10. Teststrategie
+## 10. Test strategy
 
-- **Unit-Tests:**
-  - Parsing aller Antworttypen gegen aufgezeichnete JSON-Fixtures je Talk-Version.
-  - Merge-Logik der Sync-Engine: Deltas, Lücken, Outbox-Dedup per `referenceId`, monotone Lesemarker.
-  - Backoff-Zustandsautomat.
-- **Property-Tests (`proptest`):**
-  - Beliebige Reihenfolgen von Server-Ereignissen ergeben denselben Cache-Zustand.
-  - Pagination ergibt keine Lücken und keine Duplikate.
-- **HTTP-Mock-Tests (`wiremock`):**
-  - 304, 412, 426, 429, 503 mit Wartungs-Header.
-  - Abbruch mitten im Long-Poll, langsame Antworten, Login Flow v2 inkl. Ablauf nach 20 min.
-  - OIDC: Mock-IdP (Discovery, Token-Endpunkt), PKCE, falscher `state`, abgelaufenes Access-Token mit Refresh, 401 ohne gültigen Refresh-Token.
-- **Integrationstest mit IdP:** Keycloak-Container als Test-IdP plus Nextcloud mit `user_oidc` (SSO über Login Flow v2 und Bearer-Validierung) **[Annahme: Keycloak als neutraler Stellvertreter für den Firmen-IdP genügt]**.
-- **Integrationstests in CI:**
-  - Nextcloud-Container 33, 34, 35 mit der Talk-App; Testnutzer per `occ`.
-  - Echte Abläufe: Login per App-Passwort, Raum anlegen (per API in der Testvorbereitung), senden, empfangen, lesen, reagieren.
-  - Optional notify_push im Container.
-- **DB-Tests:** Migrationen von jeder früheren Schema-Version; Verhalten bei beschädigter Datenbank (sauberer Neuaufbau aus dem Server).
-- **UI-Tests:**
-  - View-Modelle ohne Toolkit testbar halten (reine Rust-Strukturen).
-  - Smoke-Tests der Oberfläche über AT-SPI (z. B. dogtail) **[Annahme: im CI unter Xvfb/headless Wayland lauffähig]**. Dadurch sind sie zugleich ein Barrierefreiheits-Test, ob alle Bedienelemente einen Namen haben.
-- **Manuelle Barrierefreiheits-Prüfung vor jedem Meilenstein:**
-  - Checkliste nach WCAG 2.1 AA / BITV 2.0.
-  - Orca auf GNOME und KDE, nur Tastatur, 200 % Zoom, Hochkontrast, schmales Fenster.
-- **Performance-Tests:** wie in Abschnitt 7, automatisiert mit Schwellwerten; synthetische Datenbank mit 200 Räumen und 50 000 Nachrichten.
-- **Plattform-Matrix (manuell):**
-  - GNOME und KDE, jeweils Wayland und X11.
-  - Flatpak und natives Paket.
-  - Fractional Scaling 125/150 %, IME (fcitx5, ibus).
+- **Unit tests:**
+  - Parsing of all response types against recorded JSON fixtures per Talk version.
+  - Merge logic of the sync engine: deltas, gaps, outbox dedup via `referenceId`, monotonic read markers.
+  - Backoff state machine.
+- **Property tests (`proptest`):**
+  - Any order of server events results in the same cache state.
+  - Pagination results in no gaps and no duplicates.
+- **HTTP mock tests (`wiremock`):**
+  - 304, 412, 426, 429, 503 with maintenance header.
+  - Abort in the middle of a long-poll, slow responses, Login Flow v2 incl. expiry after 20 min.
+  - OIDC: mock IdP (discovery, token endpoint), PKCE, wrong `state`, expired access token with refresh, 401 without a valid refresh token.
+- **Integration test with IdP:** Keycloak container as test IdP plus Nextcloud with `user_oidc` (SSO via Login Flow v2 and bearer validation) **[Assumption: Keycloak is sufficient as a neutral stand-in for the company IdP]**.
+- **Integration tests in CI:**
+  - Nextcloud containers 33, 34, 35 with the Talk app; test users via `occ`.
+  - Real flows: login via app password, create room (via API in the test setup), send, receive, read, react.
+  - Optionally notify_push in the container.
+- **DB tests:** migrations from every earlier schema version; behavior with a corrupted database (clean rebuild from the server).
+- **UI tests:**
+  - Keep view models testable without a toolkit (plain Rust structs).
+  - Smoke tests of the UI via AT-SPI (e.g. dogtail) **[Assumption: runnable in CI under Xvfb/headless Wayland]**. This makes them an accessibility test at the same time, checking whether all controls have a name.
+- **Manual accessibility check before each milestone:**
+  - Checklist according to WCAG 2.1 AA / BITV 2.0.
+  - Orca on GNOME and KDE, keyboard only, 200 % zoom, high contrast, narrow window.
+- **Performance tests:** as in section 7, automated with thresholds; synthetic database with 200 rooms and 50 000 messages.
+- **Platform matrix (manual):**
+  - GNOME and KDE, each Wayland and X11.
+  - Flatpak and native package.
+  - Fractional scaling 125/150 %, IME (fcitx5, ibus).
 
-## Offene Punkte
+## Open items
 
-1. **IdP-Produkt und Bearer-Validierung:** Entfällt, solange Verfahren B zurückgestellt ist. Nur relevant für Verfahren B. Der Nextcloud-Admin muss angeben, welcher IdP es ist und ob `check-bearer` für den `user_oidc`-Provider aktiviert werden kann. Verfahren A (Login Flow v2 mit SSO) braucht das nicht.
-2. **Vertrieb:** Wird entschieden, sobald ein veröffentlichungsreifer Stand erreicht ist.
-3. **Firmenspezifische Werte** (Server-URL, IdP) gehören nicht ins öffentliche Repository. Eine Vorbelegung für Firmeninstallationen erfolgt, falls gewünscht, über eine separate Konfigurationsdatei.
+1. **IdP product and bearer validation:** Not applicable as long as method B is deferred. Relevant only for method B. The Nextcloud admin must state which IdP it is and whether `check-bearer` can be enabled for the `user_oidc` provider. Method A (Login Flow v2 with SSO) does not need this.
+2. **Distribution:** Decided once a state ready for publication is reached.
+3. **Company-specific values** (server URL, IdP) do not belong in the public repository. A preset for company installations, if wanted, is provided via a separate configuration file.
 
-## Anhang: Quellen
+## Appendix: Sources
 
-**Talk-API** (`nextcloud/spreed`, `docs/`; identisch mit nextcloud-talk.readthedocs.io):
+**Talk API** (`nextcloud/spreed`, `docs/`; identical to nextcloud-talk.readthedocs.io):
 - `chat.md`, `conversation.md`, `capabilities.md`, `participant.md`, `reaction.md`, `constants.md`, `signaling-messages.md`, `internal-signaling.md`, `global.md`, `settings.md`, `changelog.md`
-- `lib/Controller/ChatController.php` (Timeout-Grenze)
+- `lib/Controller/ChatController.php` (timeout limit)
 
-**Nextcloud Server und Apps:**
+**Nextcloud server and apps:**
 - Login Flow v2: https://docs.nextcloud.com/server/latest/developer_manual/client_apis/LoginFlow/index.html
 - User Status: https://docs.nextcloud.com/server/latest/developer_manual/client_apis/OCS/ocs-status-api.html
 - Notifications: https://github.com/nextcloud/notifications/blob/master/docs/ocs-endpoint-v2.md, `push-v2.md`
 - notify_push: https://github.com/nextcloud/notify_push (`DEVELOPING.md`)
 - HPB: https://github.com/strukturag/nextcloud-spreed-signaling (`docs/standalone-signaling-api-v1.md`)
-- Release-Zeitplan: https://github.com/nextcloud/server/wiki/Maintenance-and-Release-Schedule
-- E2E Chat: https://github.com/nextcloud/spreed/issues/1437
+- Release schedule: https://github.com/nextcloud/server/wiki/Maintenance-and-Release-Schedule
+- E2E chat: https://github.com/nextcloud/spreed/issues/1437
 
-**Authentifizierung mit Firmen-IdP:**
-- user_oidc: https://github.com/nextcloud/user_oidc (README, `CHANGELOG.md`, `SelfEncodedValidator.php`, `UpsertProvider.php`), Issues #1584, #1672, #1255, #1152, PR #1221
-- Nextcloud OAuth2-App: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/oauth2.html; PKCE-PRs server#59930, #67563
-- App-Token-Laufzeit: https://docs.nextcloud.com/server/stable/admin_manual/configuration_user/authentication.html
-- Sync-Client SSO via Login Flow: https://github.com/nextcloud/desktop/issues/1084
-- RFC 8252 (OAuth für native Apps): https://www.rfc-editor.org/rfc/rfc8252
+**Authentication with company IdP:**
+- user_oidc: https://github.com/nextcloud/user_oidc (README, `CHANGELOG.md`, `SelfEncodedValidator.php`, `UpsertProvider.php`), issues #1584, #1672, #1255, #1152, PR #1221
+- Nextcloud OAuth2 app: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/oauth2.html; PKCE PRs server#59930, #67563
+- App token lifetime: https://docs.nextcloud.com/server/stable/admin_manual/configuration_user/authentication.html
+- Sync client SSO via Login Flow: https://github.com/nextcloud/desktop/issues/1084
+- RFC 8252 (OAuth for native apps): https://www.rfc-editor.org/rfc/rfc8252
 - `openidconnect`: https://docs.rs/openidconnect/latest/openidconnect/
 
-**Referenz-Clients:**
-- https://github.com/nextcloud/talk-desktop (Issue #886, `notifications.store.js`)
+**Reference clients:**
+- https://github.com/nextcloud/talk-desktop (issue #886, `notifications.store.js`)
 - https://github.com/CarlSchwan/talk-desktop
 - https://github.com/raph-ael/nextcloud-talk-legacy (`engine.rs`, `login.rs`)
 - https://github.com/kalinbogatzevski/talq-desktop
@@ -598,11 +598,11 @@ Aufwandsschätzungen sind bewusst weggelassen. Sie folgen nach M0, wenn Toolkit 
 - https://github.com/crmne/zapfast (`Cargo.toml`, `AGENTS.md`)
 
 **Toolkits:**
-- egui `CHANGELOG.md` und Releases (0.34–0.38), eframe `Cargo.toml`
+- egui `CHANGELOG.md` and releases (0.34–0.38), eframe `Cargo.toml`
 - AccessKit: https://github.com/AccessKit/accesskit, `accesskit_unix`
-- GTK-Blog 2024-03-08 und 2025-05-12
-- GTK4-RAM: gtk4-rs #1732
-- QTBUG-130116, KDE-Bug 452132
+- GTK blog 2024-03-08 and 2025-05-12
+- GTK4 RAM: gtk4-rs #1732
+- QTBUG-130116, KDE bug 452132
 - iced #552
 - `egui_virtual_list`, GTK `ListView.scroll_to`
 - oo7, ksni, tray-icon

@@ -78,7 +78,7 @@ impl ksni::Tray for TalkTray {
     // Called during registration when no host runs yet, and whenever the host goes away
     // (e.g. plasmashell restarts). The service stays up and registers when one appears.
     fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
-        tracing::info!(?reason, "Kein Tray-Host verfügbar");
+        tracing::info!(?reason, "No tray host available");
         self.online.store(false, Ordering::SeqCst);
         self.send(TrayAction::Available(false));
         true
@@ -164,7 +164,7 @@ impl Tray {
                 let handle = match tray.assume_sni_available(true).spawn() {
                     Ok(handle) => handle,
                     Err(error) => {
-                        tracing::info!(%error, "Kein Tray verfügbar");
+                        tracing::info!(%error, "No tray available");
                         let _app_closed = actions.try_send(TrayAction::Available(false));
                         return;
                     }
@@ -177,7 +177,7 @@ impl Tray {
                 handle.shutdown().wait();
             });
         if let Err(error) = spawned {
-            tracing::warn!(%error, "Tray-Thread nicht gestartet");
+            tracing::warn!(%error, "Tray thread not started");
         }
         Self {
             updates,
@@ -207,7 +207,7 @@ impl Tray {
             "Update",
             Some(&parameters),
         ) {
-            tracing::debug!(%error, "Zähler am Starter nicht gesetzt");
+            tracing::debug!(%error, "Launcher badge not set");
         }
     }
 }

@@ -154,7 +154,7 @@ async fn set_notification_level(ctx: &Ctx, token: String, level: NotificationLev
         Ok(room) => room,
         // Saved on the server; the next room sync shows it.
         Err(error) => {
-            tracing::debug!(%error, "Raum nach Umstellung nicht abrufbar");
+            tracing::debug!(%error, "Room not available after the change");
             return;
         }
     };
@@ -172,7 +172,7 @@ async fn own_status(ctx: &Ctx) {
             status.and_then(|s| Presence::from_api(&s.status)),
         )),
         Err(error) => {
-            tracing::debug!(%error, "Eigener Status nicht abrufbar");
+            tracing::debug!(%error, "Own status not available");
             if matches!(error, ApiError::Unauthorized) {
                 ctx.handle_error(ApiError::Unauthorized);
             }
@@ -226,7 +226,7 @@ pub(crate) async fn search_messages(ctx: Arc<Ctx>, query: String, cursor: Option
             next_cursor: page.cursor,
         }),
         Err(error) => {
-            tracing::warn!(%error, "Nachrichtensuche fehlgeschlagen");
+            tracing::warn!(%error, "Message search failed");
             if matches!(error, ApiError::Unauthorized) {
                 ctx.handle_error(ApiError::Unauthorized);
             }
@@ -259,7 +259,7 @@ pub(crate) async fn search_mentions(ctx: Arc<Ctx>, token: String, query: String)
             })
             .collect(),
         Err(error) => {
-            tracing::warn!(%error, "Erwähnungsvorschläge nicht abrufbar");
+            tracing::warn!(%error, "Mention suggestions not available");
             if matches!(error, ApiError::Unauthorized) {
                 ctx.handle_error(ApiError::Unauthorized);
             }
@@ -288,7 +288,7 @@ pub(crate) async fn load_preview(ctx: Arc<Ctx>, file_id: String, etag: String, s
         Ok(Some(data)) => data,
         Ok(None) | Err(_) => {
             if let Err(error) = &cached {
-                tracing::warn!(%error, "Vorschau-Cache nicht lesbar");
+                tracing::warn!(%error, "Preview cache not readable");
             }
             match ctx.client.file_preview(&file_id, size).await {
                 Ok(data) => {
@@ -300,12 +300,12 @@ pub(crate) async fn load_preview(ctx: Arc<Ctx>, file_id: String, etag: String, s
                         })
                         .await;
                     if let Err(error) = stored {
-                        tracing::warn!(%error, "Vorschau nicht gespeichert");
+                        tracing::warn!(%error, "Preview not saved");
                     }
                     data
                 }
                 Err(error) => {
-                    tracing::warn!(%error, "Vorschau nicht abrufbar");
+                    tracing::warn!(%error, "Preview not available");
                     if matches!(error, ApiError::Unauthorized) {
                         ctx.handle_error(ApiError::Unauthorized);
                     }

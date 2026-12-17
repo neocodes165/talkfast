@@ -30,7 +30,7 @@ fn message(token: &str, id: i64) -> Message {
 }
 
 #[tokio::test]
-#[ignore = "Messung, siehe Kopfkommentar"]
+#[ignore = "measurement, see the header comment"]
 async fn cold_start_path_timing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache.db");

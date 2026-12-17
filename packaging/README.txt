@@ -1,27 +1,31 @@
-TalkFast – Testversion
-======================
+TalkFast – test version
+=======================
 
-Nativer Linux-Client für den Chat von Nextcloud Talk.
+Native Linux client for the chat of Nextcloud Talk.
 
-Voraussetzungen
-- Linux x86_64 mit GTK 4.14 und libadwaita 1.5 oder neuer,
-  z. B. Ubuntu 24.04, Debian 13, Fedora 40, Arch Linux
-- Ein Schlüsselbund-Dienst (GNOME Keyring oder KWallet)
+Requirements
+- Linux x86_64 with GTK 4.14 and libadwaita 1.5 or newer,
+  e.g. Ubuntu 24.04, Debian 13, Fedora 40, Arch Linux
+- A keyring service (GNOME Keyring or KWallet)
 - Ubuntu/Debian: sudo apt install libgtk-4-1 libadwaita-1-0
 
-Installieren
+Install
     ./install.sh
-installiert nach ~/.local. Danach steht TalkFast im Startmenü.
-Ohne Installation starten: ./bin/talkfast
-Den Start beim Anmelden (Einstellungen) erst nach der Installation einschalten,
-sonst zeigt er auf das entpackte Verzeichnis.
+installs into ~/.local. TalkFast is then in the application menu.
+Run without installing: ./bin/talkfast
+Turn on "Start at login" (Preferences) only after installing;
+otherwise it points to the unpacked folder.
 
-Entfernen
+Remove
     ./uninstall.sh
-Vorher in der App „Abmelden“ wählen, damit Anmeldung und lokaler Cache gelöscht werden.
+First choose "Log out" in the app, so the login and the local cache are deleted.
 
-Fehler melden
-Protokoll anzeigen: journalctl --user -t talkfast -e
-Das Protokoll enthält keine Passwörter und keine Nachrichtentexte.
+Usage
+See USER-GUIDE.md (German: USER-GUIDE.de.md) in this folder.
+Ctrl+? in the app shows all keyboard shortcuts.
 
-Lizenz: GPL-3.0-or-later, siehe LICENSE.
+Reporting problems
+Show the log: journalctl --user -t talkfast -e
+The log contains no passwords and no message texts.
+
+License: GPL-3.0-or-later, see LICENSE.

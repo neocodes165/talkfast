@@ -285,7 +285,7 @@ pub fn open_uri(widget: &impl IsA<gtk::Widget>, url: &str) {
     let window = widget.root().and_downcast::<gtk::Window>();
     gtk::UriLauncher::new(url).launch(window.as_ref(), gtk::gio::Cancellable::NONE, |result| {
         if let Err(error) = result {
-            tracing::warn!(%error, "Link konnte nicht geöffnet werden");
+            tracing::warn!(%error, "Link could not be opened");
         }
     });
 }

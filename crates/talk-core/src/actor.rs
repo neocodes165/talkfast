@@ -92,7 +92,7 @@ impl Session {
             if let Err(error) = finished
                 && error.is_panic()
             {
-                tracing::error!(%error, "Anfrage abgestürzt");
+                tracing::error!(%error, "Request panicked");
             }
         }
         self.requests.spawn(task);
@@ -192,7 +192,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
         {
             Ok(store) => store,
             Err(message) => {
-                tracing::warn!(%message, "Cache konnte nicht geöffnet werden");
+                tracing::warn!(%message, "Cache could not be opened");
                 self.emit(Event::Error { message });
                 self.emit(Event::LoginRequired { reason: None });
                 return;
@@ -214,7 +214,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             own_id,
             self.generation,
         ));
-        tracing::info!(server = %account.server.host_str().unwrap_or_default(), "Sitzung gestartet");
+        tracing::info!(server = %account.server.host_str().unwrap_or_default(), "Session started");
         self.emit(Event::LoggedIn {
             account: AccountInfo {
                 server: account.server,
@@ -489,8 +489,8 @@ impl<S: CredentialStore + 'static> Actor<S> {
             Err(error) => Some(warning.map_or(error.clone(), |w| format!("{w} {error}"))),
         };
         match &warning {
-            None => tracing::info!("Abgemeldet, Zugangsdaten und Cache entfernt"),
-            Some(warning) => tracing::warn!(%warning, "Abgemeldet mit Warnung"),
+            None => tracing::info!("Logged out, credentials and cache removed"),
+            Some(warning) => tracing::warn!(%warning, "Logged out with a warning"),
         }
         self.emit(Event::LoggedOut { warning });
     }
@@ -535,7 +535,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 if self.session.as_ref().map(|s| s.ctx.generation) != Some(generation) {
                     return;
                 }
-                tracing::warn!("Anmeldung ungültig, gespeichertes App-Passwort wird gelöscht");
+                tracing::warn!("Login invalid, deleting the stored app password");
                 self.stop_session().await;
                 if let Err(error) = self.credentials.delete().await {
                     self.emit(Event::Error {

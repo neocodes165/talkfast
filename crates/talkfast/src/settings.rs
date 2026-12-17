@@ -22,7 +22,7 @@ fn load() -> glib::KeyFile {
     if path.exists()
         && let Err(error) = file.load_from_file(&path, glib::KeyFileFlags::NONE)
     {
-        tracing::warn!(%error, "Einstellungen nicht lesbar, Standardwerte gelten");
+        tracing::warn!(%error, "Settings not readable, using defaults");
     }
     file
 }
@@ -35,7 +35,7 @@ fn store(file: &glib::KeyFile) {
         .map_err(|e| e.to_string())
         .and_then(|()| file.save_to_file(&path).map_err(|e| e.to_string()));
     if let Err(error) = saved {
-        tracing::warn!(%error, "Einstellungen nicht gespeichert");
+        tracing::warn!(%error, "Settings not saved");
     }
 }
 
@@ -103,7 +103,7 @@ pub fn show_preferences(parent: &impl IsA<gtk::Widget>, toast: impl Fn(&str) + '
         .build();
     autostart.connect_active_notify(move |row| {
         if let Err(error) = set_autostart(row.is_active()) {
-            tracing::warn!(%error, "Autostart nicht geändert");
+            tracing::warn!(%error, "Autostart not changed");
             toast(&gettext("Starting at login could not be changed."));
             row.set_active(autostart_enabled());
         }

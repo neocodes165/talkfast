@@ -96,7 +96,7 @@ async fn created_room_shows_up_in_the_room_list_at_once() {
         user_id: "bob".into(),
     }));
     // The room list mock does not know dm1: only the stored creation result can list it.
-    wait_for(&client, "Raumliste mit dm1", |e| match e {
+    wait_for(&client, "room list with dm1", |e| match e {
         Event::Rooms(rooms) if rooms.iter().any(|r| r.token == "dm1") => Some(()),
         _ => None,
     });

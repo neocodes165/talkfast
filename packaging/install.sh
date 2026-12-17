@@ -7,10 +7,10 @@ prefix=${PREFIX:-$HOME/.local}
 # The path goes into the desktop and D-Bus files unquoted.
 case $prefix in
     /*) ;;
-    *) echo "PREFIX muss ein absoluter Pfad sein: $prefix" >&2; exit 1 ;;
+    *) echo "PREFIX must be an absolute path: $prefix" >&2; exit 1 ;;
 esac
 case $prefix in
-    *[!A-Za-z0-9._/+-]*) echo "PREFIX darf nur Buchstaben, Ziffern und ._/+- enthalten: $prefix" >&2; exit 1 ;;
+    *[!A-Za-z0-9._/+-]*) echo "PREFIX may only contain letters, digits and ._/+-: $prefix" >&2; exit 1 ;;
 esac
 bindir=$prefix/bin
 datadir=$prefix/share
@@ -45,5 +45,5 @@ if [ -f "$autostart" ]; then
     sed -i "s|^Exec=.*|Exec=\"$bindir/talkfast\" --background|" "$autostart"
 fi
 
-echo "TalkFast ist installiert: $bindir/talkfast"
-echo "Es erscheint nach dem nächsten Anmelden oder sofort im Startmenü, je nach Desktop."
+echo "TalkFast is installed: $bindir/talkfast"
+echo "It shows in the application menu right away or after the next login, depending on the desktop."

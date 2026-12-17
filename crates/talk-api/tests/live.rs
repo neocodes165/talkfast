@@ -18,7 +18,7 @@ struct Env {
 
 fn env() -> Env {
     let var = |name: &str| {
-        std::env::var(name).unwrap_or_else(|_| panic!("{name} fehlt, siehe Kopfkommentar"))
+        std::env::var(name).unwrap_or_else(|_| panic!("{name} is missing, see the header comment"))
     };
     Env {
         url: var("TALKFAST_IT_URL"),
@@ -64,7 +64,7 @@ fn text(message: &str, reference: &str) -> OutgoingMessage {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn chat_round_trip_against_real_server() {
     let env = env();
     let alice = client(&env.url, &env.alice);
@@ -74,14 +74,14 @@ async fn chat_round_trip_against_real_server() {
     assert!(status.installed && !status.maintenance);
 
     let caps = alice.capabilities().await.unwrap();
-    let spreed = caps.spreed.expect("Talk ist installiert");
+    let spreed = caps.spreed.expect("Talk is installed");
     for feature in [
         "chat-v2",
         "chat-read-marker",
         "chat-reference-id",
         "reactions",
     ] {
-        assert!(spreed.has(feature), "Capability {feature} fehlt");
+        assert!(spreed.has(feature), "capability {feature} is missing");
     }
 
     let token = create_one_to_one(&env).await;
@@ -109,7 +109,7 @@ async fn chat_round_trip_against_real_server() {
             .message_parameters
             .values()
             .any(|p| p.object_type == "user" && p.id == env.bob.0),
-        "Mention wurde nicht als Rich Object geliefert: {:?}",
+        "mention was not delivered as a rich object: {:?}",
         reply.message_parameters
     );
 
@@ -119,7 +119,7 @@ async fn chat_round_trip_against_real_server() {
         .rooms
         .iter()
         .find(|r| r.token == token)
-        .expect("Raum für Bob sichtbar");
+        .expect("room visible for Bob");
     assert_eq!(room.room_type, RoomType::OneToOne);
     assert!(room.unread_messages >= 2);
     assert_eq!(room.last_message.as_ref().map(|m| m.id), Some(reply.id));
@@ -154,14 +154,14 @@ async fn chat_round_trip_against_real_server() {
     let poll_start = std::time::Instant::now();
     let polled = match bob.chat_poll(&token, reply.id, 15).await.unwrap() {
         Fetch::Data(page) => page,
-        Fetch::NotModified => panic!("Long-Poll hat die neue Nachricht nicht geliefert"),
+        Fetch::NotModified => panic!("long-poll did not deliver the new message"),
     };
     let late = send_later.await.unwrap();
     let poll_latency = poll_start.elapsed();
     eprintln!("long_poll_returned_after_ms={}", poll_latency.as_millis());
     assert!(
         poll_latency < Duration::from_secs(10),
-        "Long-Poll hat bis zum Timeout gewartet statt die Nachricht sofort zu liefern"
+        "long-poll waited until the timeout instead of delivering the message at once"
     );
     assert!(
         polled
@@ -190,7 +190,7 @@ async fn chat_round_trip_against_real_server() {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn group_creation_and_people_search_against_real_server() {
     let env = env();
     let alice = client(&env.url, &env.alice);
@@ -225,7 +225,7 @@ async fn group_creation_and_people_search_against_real_server() {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn reactions_edits_deletions_and_unread_against_real_server() {
     let env = env();
     let alice = client(&env.url, &env.alice);
@@ -274,7 +274,7 @@ async fn reactions_edits_deletions_and_unread_against_real_server() {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn mentions_are_suggested_sent_and_edited_against_real_server() {
     let env = env();
     let alice = client(&env.url, &env.alice);
@@ -287,7 +287,7 @@ async fn mentions_are_suggested_sent_and_edited_against_real_server() {
     let bob = found
         .iter()
         .find(|s| s.source == "users" && &s.id == bob_id)
-        .expect("Bob wird vorgeschlagen");
+        .expect("Bob is suggested");
     let id = bob.mention_id.as_deref().unwrap_or(&bob.id);
 
     let reference = reference_id("erwaehnung");
@@ -300,7 +300,7 @@ async fn mentions_are_suggested_sent_and_edited_against_real_server() {
         .message_parameters
         .values()
         .find(|p| p.object_type == "user")
-        .expect("Erwähnung als Parameter");
+        .expect("mention as a parameter");
     assert_eq!(mention.id, *bob_id);
 
     // Editing with the `@"id"` form keeps the mention, also before punctuation.
@@ -361,7 +361,7 @@ async fn share_test_image(env: &Env, token: &str) {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn shared_files_have_previews_for_recipients_against_real_server() {
     let env = env();
     let token = create_one_to_one(&env).await;
@@ -386,7 +386,7 @@ async fn shared_files_have_previews_for_recipients_against_real_server() {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn messages_are_found_by_search_against_real_server() {
     let env = env();
     let token = create_one_to_one(&env).await;
@@ -412,7 +412,7 @@ async fn messages_are_found_by_search_against_real_server() {
 }
 
 #[tokio::test]
-#[ignore = "braucht einen laufenden Server, siehe Kopfkommentar"]
+#[ignore = "needs a running server, see the header comment"]
 async fn status_and_notification_level_against_real_server() {
     let env = env();
     let alice = client(&env.url, &env.alice);

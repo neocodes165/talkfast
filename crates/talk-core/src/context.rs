@@ -158,17 +158,15 @@ impl Ctx {
         tokio::spawn(async move {
             match client.check_login().await {
                 Err(ApiError::Unauthorized) => {
-                    tracing::warn!("Anmeldung vom Server abgelehnt, App-Passwort ungültig");
+                    tracing::warn!("Server rejected the login, app password invalid");
                     let _actor_gone = internal.send(Internal::AuthLost { generation });
                 }
                 Ok(()) => {
-                    tracing::warn!(
-                        "Server lehnte eine Anfrage mit 401 ab, die Anmeldung ist gültig"
-                    );
+                    tracing::warn!("Server rejected a request with 401, the login is valid");
                     let _actor_gone = internal.send(Internal::LoginStillValid { generation });
                 }
                 Err(error) => {
-                    tracing::warn!(%error, "Anmeldung konnte nicht geprüft werden");
+                    tracing::warn!(%error, "Login could not be verified");
                 }
             }
         });
@@ -181,7 +179,7 @@ impl Ctx {
         if last.as_deref() != Some(message.as_str()) {
             *last = Some(message.clone());
             drop(last);
-            tracing::warn!(%message, "Fehler im Sync");
+            tracing::warn!(%message, "Sync error");
             self.emit(Event::Error { message });
         }
     }

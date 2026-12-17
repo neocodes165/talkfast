@@ -29,9 +29,9 @@ enum PushError {
     // "err: …" after the login, or another unexpected first frame.
     #[error("Anmeldung abgelehnt: {0}")]
     Rejected(String),
-    #[error("Zeitüberschreitung")]
+    #[error("timed out")]
     Timeout,
-    #[error("Unzulässige Push-Adresse: {0}")]
+    #[error("push address not allowed: {0}")]
     Endpoint(String),
 }
 
@@ -46,13 +46,13 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
                 .filter(|push| push.types.iter().any(|t| t == "notifications"))
                 .map(|push| push.endpoints.websocket),
             Err(error) => {
-                tracing::debug!(%error, "Capabilities für notify_push nicht abrufbar");
+                tracing::debug!(%error, "Capabilities for notify_push not available");
                 tokio::time::sleep(backoff.next()).await;
                 continue;
             }
         };
         let Some(endpoint) = endpoint else {
-            tracing::info!("Server ohne notify_push für Benachrichtigungen, es wird abgefragt");
+            tracing::info!("Server has no notify_push for notifications, polling instead");
             tokio::time::sleep(ctx.intervals.push_recheck).await;
             continue;
         };
@@ -62,7 +62,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
         ctx.notifications_wake.notify_one();
         let wait = match result {
             Ok(uptime) => {
-                tracing::info!(seconds = uptime.as_secs(), "notify_push-Verbindung beendet");
+                tracing::info!(seconds = uptime.as_secs(), "notify_push connection closed");
                 // Only a connection that held for a while resets the backoff; one closed
                 // right after the login (connection limit) must not cause a reconnect loop.
                 if uptime >= STABLE_CONNECTION {
@@ -73,11 +73,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
             // Retrying sends the app password again and again; the server counts failed
             // logins. A revoked app password is noticed by the HTTP requests anyway.
             Err(PushError::Rejected(message)) => {
-                tracing::warn!(%message, "notify_push lehnt die Anmeldung ab");
+                tracing::warn!(%message, "notify_push rejected the login");
                 ctx.intervals.push_recheck
             }
             Err(error) => {
-                tracing::warn!(%error, "notify_push nicht verbunden");
+                tracing::warn!(%error, "notify_push not connected");
                 backoff.next()
             }
         };
@@ -123,7 +123,7 @@ async fn connect(ctx: &Ctx, endpoint: &str) -> Result<Duration, PushError> {
             }
             authenticated_at = Some(Instant::now());
             ctx.set_push_connected(true);
-            tracing::info!("notify_push verbunden");
+            tracing::info!("notify_push connected");
             // Events while disconnected are lost: catch up once.
             wake(ctx);
             continue;
@@ -132,7 +132,7 @@ async fn connect(ctx: &Ctx, endpoint: &str) -> Result<Duration, PushError> {
             wake(ctx);
         } else if !text.starts_with("notify_") {
             // e.g. "Connection limit exceeded for user" right before the server closes.
-            tracing::warn!(message = %text.as_str(), "Meldung von notify_push");
+            tracing::warn!(message = %text.as_str(), "Message from notify_push");
         }
     }
     Ok(authenticated_at.map_or(Duration::ZERO, |at| at.elapsed()))

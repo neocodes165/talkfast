@@ -267,7 +267,7 @@ async fn panicking_job_does_not_take_the_store_down() {
         })
         .await;
     assert!(matches!(failed, Err(StoreError::JobPanicked)));
-    let read: talk_store::Result<()> = store.read(|_| panic!("Testfehler beim Lesen")).await;
+    let read: talk_store::Result<()> = store.read(|_| panic!("test failure while reading")).await;
     assert!(matches!(read, Err(StoreError::JobPanicked)));
 
     // The panicking job was rolled back; reads and writes keep working.
