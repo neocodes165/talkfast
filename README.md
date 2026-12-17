@@ -59,12 +59,12 @@ Measurements run in a separate, virtual KWin: a window hidden behind the termina
 
 ### Translations
 
-Source texts are English; translations are in `crates/talkfast/po/`. After text changes, update the template and catalogs:
+Source texts are English; translations are in `crates/talkfast/po/`. Messages from the core crates (errors shown in the app) are marked with `tr("…")` and translated in the UI; their files are listed in `po/POTFILES` too. After text changes, update the template and catalogs:
 
 ```sh
 cd crates/talkfast
 xgettext --from-code=UTF-8 --language=Rust --keyword=gettext --keyword=ngettext:1,2 \
-  --keyword=gettext_f --keyword=ngettext_f:1,2 --add-comments=Translators \
+  --keyword=gettext_f --keyword=ngettext_f:1,2 --keyword=tr --add-comments=Translators \
   --package-name=talkfast --files-from=po/POTFILES -o po/talkfast.pot
 msgmerge --update --backup=none po/de.po po/talkfast.pot
 ```

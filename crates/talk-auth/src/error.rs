@@ -1,42 +1,39 @@
-use talk_api::ApiError;
+use talk_api::{ApiError, Text, tr};
 
+// Display is English for logs; `text()` is the message for the user, translated in the UI.
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
-    #[error("Ungültige Serveradresse: {0}")]
-    InvalidServerUrl(String),
+    #[error("Invalid server address: {0}")]
+    InvalidServerUrl(Text),
 
-    #[error("Nextcloud ist auf diesem Server nicht vollständig installiert")]
+    #[error("Nextcloud is not fully installed on this server")]
     NotInstalled,
 
-    #[error("Der Server wird gerade gewartet, bitte später erneut versuchen")]
+    #[error("The server is under maintenance, please try again later")]
     Maintenance,
 
-    #[error("Nextcloud {found} ist zu alt, TalkFast braucht mindestens Version {minimum}")]
+    #[error("Nextcloud {found} is too old, TalkFast needs at least version {minimum}")]
     ServerTooOld { found: String, minimum: u32 },
 
-    #[error(
-        "Nextcloud Talk ist auf diesem Server nicht installiert oder für dieses Konto gesperrt"
-    )]
+    #[error("Nextcloud Talk is not installed on this server or not enabled for this account")]
     TalkMissing,
 
-    #[error("Anmeldung abgelehnt: Anmeldename oder App-Passwort ist falsch oder wurde widerrufen")]
+    #[error("Login rejected: login name or app password is wrong or was revoked")]
     InvalidCredentials,
 
-    #[error("Die Anmeldung im Browser wurde nicht innerhalb von 20 Minuten abgeschlossen")]
+    #[error("The browser login was not completed within 20 minutes")]
     LoginExpired,
 
-    #[error(
-        "Kein Schlüsselbund erreichbar ({0}). Bitte einen Secret-Service-Dienst wie GNOME Keyring oder KWallet einrichten und entsperren"
-    )]
+    #[error("No keyring available ({0})")]
     KeyringUnavailable(String),
 
-    #[error("Das Entsperren des Schlüsselbunds wurde abgebrochen")]
+    #[error("Unlocking the keyring was cancelled")]
     KeyringDismissed,
 
-    #[error("Fehler im Schlüsselbund: {0}")]
+    #[error("Keyring error: {0}")]
     Keyring(String),
 
-    #[error("Der gespeicherte Zugang im Schlüsselbund ist unvollständig")]
+    #[error("The stored login in the keyring is incomplete")]
     CorruptEntry,
 
     #[error(transparent)]
@@ -44,6 +41,36 @@ pub enum AuthError {
 }
 
 impl AuthError {
+    pub fn text(&self) -> Text {
+        match self {
+            Self::InvalidServerUrl(reason) => {
+                tr("Invalid server address: {reason}").arg("reason", reason.clone())
+            }
+            Self::NotInstalled => tr("Nextcloud is not fully installed on this server"),
+            Self::Maintenance => tr("The server is under maintenance, please try again later"),
+            Self::ServerTooOld { found, minimum } => {
+                tr("Nextcloud {found} is too old, TalkFast needs at least version {minimum}")
+                    .arg("found", found.as_str())
+                    .arg("minimum", minimum.to_string())
+            }
+            Self::TalkMissing => tr(
+                "Nextcloud Talk is not installed on this server or not enabled for this account",
+            ),
+            Self::InvalidCredentials => {
+                tr("Login rejected: login name or app password is wrong or was revoked")
+            }
+            Self::LoginExpired => tr("The browser login was not completed within 20 minutes"),
+            Self::KeyringUnavailable(reason) => tr(
+                "No keyring available ({reason}). Please set up and unlock a Secret Service such as GNOME Keyring or KWallet",
+            )
+            .arg("reason", reason.as_str()),
+            Self::KeyringDismissed => tr("Unlocking the keyring was cancelled"),
+            Self::Keyring(error) => tr("Keyring error: {error}").arg("error", error.as_str()),
+            Self::CorruptEntry => tr("The stored login in the keyring is incomplete"),
+            Self::Api(error) => error.text(),
+        }
+    }
+
     pub fn is_transient(&self) -> bool {
         match self {
             Self::Api(error) => error.is_transient(),

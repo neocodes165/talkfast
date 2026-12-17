@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: talkfast\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 13:17+0100\n"
+"POT-Creation-Date: 2026-12-17 15:46+0100\n"
 "PO-Revision-Date: 2026-12-15 15:00+0100\n"
 "Language-Team: German\n"
 "Language: de\n"
@@ -197,7 +197,7 @@ msgstr "Nachricht löschen?"
 msgid "The message is deleted for everyone in the conversation."
 msgstr "Die Nachricht wird für alle in der Unterhaltung gelöscht."
 
-#: src/chat.rs:1087 src/login.rs:110 src/text.rs:273 src/window.rs:509
+#: src/chat.rs:1087 src/login.rs:110 src/text.rs:273 src/window.rs:520
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -569,25 +569,25 @@ msgid_plural "{count} messages found"
 msgstr[0] "{count} Nachricht gefunden"
 msgstr[1] "{count} Nachrichten gefunden"
 
-#: src/settings.rs:98
+#: src/settings.rs:99
 msgid "Start at login"
 msgstr "Beim Anmelden starten"
 
-#: src/settings.rs:100
+#: src/settings.rs:101
 msgid "TalkFast starts in the background and shows its tray icon"
 msgstr ""
 "TalkFast startet im Hintergrund und zeigt sein Symbol im Systemabschnitt der "
 "Kontrollleiste"
 
-#: src/settings.rs:107
+#: src/settings.rs:108
 msgid "Starting at login could not be changed."
 msgstr "Der Start beim Anmelden konnte nicht geändert werden."
 
-#: src/settings.rs:112 src/shortcuts.rs:13
+#: src/settings.rs:113 src/shortcuts.rs:13
 msgid "General"
 msgstr "Allgemein"
 
-#: src/settings.rs:118 src/shortcuts.rs:18 src/window.rs:69
+#: src/settings.rs:119 src/shortcuts.rs:18 src/window.rs:69
 msgid "Preferences"
 msgstr "Einstellungen"
 
@@ -719,7 +719,7 @@ msgstr[1] "{count} ungelesene Nachrichten, du wurdest erwähnt"
 msgid "Status"
 msgstr "Status"
 
-#: src/window.rs:71 src/window.rs:510
+#: src/window.rs:71 src/window.rs:521
 msgid "Log out"
 msgstr "Abmelden"
 
@@ -735,19 +735,19 @@ msgstr ""
 msgid "No keyring available"
 msgstr "Kein Schlüsselbund verfügbar"
 
-#: src/window.rs:238
+#: src/window.rs:243
 msgid "Move the focus to a message first, then press Ctrl+R."
 msgstr "Zuerst eine Nachricht fokussieren, dann Strg+R drücken."
 
-#: src/window.rs:450
+#: src/window.rs:461
 msgid "You are no longer in this conversation."
 msgstr "Du bist nicht mehr Teil dieser Unterhaltung."
 
-#: src/window.rs:504
+#: src/window.rs:515
 msgid "Log out?"
 msgstr "Abmelden?"
 
-#: src/window.rs:506
+#: src/window.rs:517
 msgid ""
 "The app password is revoked and the saved messages on this computer are "
 "deleted."
@@ -755,11 +755,11 @@ msgstr ""
 "Das App-Passwort wird widerrufen und die auf diesem Computer gespeicherten "
 "Nachrichten werden gelöscht."
 
-#: src/window.rs:643
+#: src/window.rs:654
 msgid "TalkFast keeps running"
 msgstr "TalkFast läuft weiter"
 
-#: src/window.rs:645
+#: src/window.rs:656
 msgid ""
 "Closing the window keeps TalkFast running in the tray, so you still get "
 "notifications. Quit it with Ctrl+Q or from the tray menu."
@@ -768,11 +768,11 @@ msgstr ""
 "Kontrollleiste weiter, und du bekommst weiter Benachrichtigungen. Beenden "
 "kannst du es mit Strg+Q oder über das Menü des Symbols."
 
-#: src/window.rs:649
+#: src/window.rs:660
 msgid "Understood"
 msgstr "Verstanden"
 
-#: src/window.rs:687
+#: src/window.rs:698
 #, rust-format
 msgid ""
 "TalkFast keeps your login in the system keyring (Secret Service), for "
@@ -787,7 +787,275 @@ msgstr ""
 "\n"
 "Details: {details}"
 
-#: src/window.rs:822
+#: src/window.rs:839
 #, rust-format
 msgid "Could not add to the group: {names}"
 msgstr "Konnte nicht zur Gruppe hinzugefügt werden: {names}"
+
+#: ../talk-api/src/client.rs:82
+msgid "Unencrypted connections (http://) are only allowed for local servers"
+msgstr "Unverschlüsselte Verbindungen (http://) sind nur für lokale Server erlaubt"
+
+#: ../talk-api/src/client.rs:87
+#, rust-format
+msgid "Unsupported scheme: {scheme}"
+msgstr "Nicht unterstütztes Schema: {scheme}"
+
+#: ../talk-api/src/error.rs:63 ../talk-auth/src/error.rs:47
+#, rust-format
+msgid "Invalid server address: {reason}"
+msgstr "Ungültige Serveradresse: {reason}"
+
+#: ../talk-api/src/error.rs:66
+#, rust-format
+msgid "The server certificate is not trusted: {error}"
+msgstr "Dem Zertifikat des Servers wird nicht vertraut: {error}"
+
+#: ../talk-api/src/error.rs:68
+#, rust-format
+msgid "Network error: {error}"
+msgstr "Netzwerkfehler: {error}"
+
+#: ../talk-api/src/error.rs:70
+#, rust-format
+msgid "The server redirects to another address: {location}"
+msgstr "Der Server leitet auf eine andere Adresse um: {location}"
+
+#: ../talk-api/src/error.rs:73
+msgid "Login rejected: app password invalid or revoked"
+msgstr "Anmeldung abgelehnt: App-Passwort ungültig oder widerrufen"
+
+#: ../talk-api/src/error.rs:74
+#
+msgid "Not found"
+msgstr "Nicht gefunden"
+
+#: ../talk-api/src/error.rs:75
+#
+msgid "The conversation is locked by the lobby"
+msgstr "Die Unterhaltung ist durch die Lobby gesperrt"
+
+#: ../talk-api/src/error.rs:76
+#
+msgid "The message is too long"
+msgstr "Die Nachricht ist zu lang"
+
+#: ../talk-api/src/error.rs:78
+#, rust-format
+msgid "The server no longer supports this app version: {version}"
+msgstr "Diese App-Version wird vom Server nicht mehr unterstützt: {version}"
+
+#: ../talk-api/src/error.rs:81
+msgid "Too many requests, please try again later"
+msgstr "Zu viele Anfragen, bitte später erneut versuchen"
+
+#: ../talk-api/src/error.rs:82
+msgid "The server is in maintenance mode"
+msgstr "Der Server befindet sich im Wartungsmodus"
+
+#: ../talk-api/src/error.rs:84
+#, rust-format
+msgid "Unexpected server response {status}: {message}"
+msgstr "Unerwartete Serverantwort {status}: {message}"
+
+#: ../talk-api/src/error.rs:89
+#, rust-format
+msgid "Server response not readable: {error}"
+msgstr "Antwort des Servers nicht lesbar: {error}"
+
+#: ../talk-auth/src/account.rs:22
+#
+msgid "Please enter a server address"
+msgstr "Bitte eine Serveradresse eingeben"
+
+#: ../talk-auth/src/account.rs:34
+msgid "The address contains no server name"
+msgstr "Die Adresse enthält keinen Servernamen"
+
+#: ../talk-auth/src/error.rs:49
+msgid "Nextcloud is not fully installed on this server"
+msgstr "Nextcloud ist auf diesem Server nicht vollständig installiert"
+
+#: ../talk-auth/src/error.rs:50
+msgid "The server is under maintenance, please try again later"
+msgstr "Der Server wird gerade gewartet, bitte später erneut versuchen"
+
+#: ../talk-auth/src/error.rs:52
+#, rust-format
+msgid "Nextcloud {found} is too old, TalkFast needs at least version {minimum}"
+msgstr "Nextcloud {found} ist zu alt, TalkFast braucht mindestens Version {minimum}"
+
+#: ../talk-auth/src/error.rs:57
+msgid ""
+"Nextcloud Talk is not installed on this server or not enabled for this "
+"account"
+msgstr "Nextcloud Talk ist auf diesem Server nicht installiert oder für dieses Konto gesperrt"
+
+#: ../talk-auth/src/error.rs:60
+msgid "Login rejected: login name or app password is wrong or was revoked"
+msgstr "Anmeldung abgelehnt: Anmeldename oder App-Passwort ist falsch oder wurde widerrufen"
+
+#: ../talk-auth/src/error.rs:62
+msgid "The browser login was not completed within 20 minutes"
+msgstr "Die Anmeldung im Browser wurde nicht innerhalb von 20 Minuten abgeschlossen"
+
+#: ../talk-auth/src/error.rs:64
+#, rust-format
+msgid ""
+"No keyring available ({reason}). Please set up and unlock a Secret Service "
+"such as GNOME Keyring or KWallet"
+msgstr "Kein Schlüsselbund erreichbar ({reason}). Bitte einen Secret-Service-Dienst wie GNOME Keyring oder KWallet einrichten und entsperren"
+
+#: ../talk-auth/src/error.rs:67
+msgid "Unlocking the keyring was cancelled"
+msgstr "Das Entsperren des Schlüsselbunds wurde abgebrochen"
+
+#: ../talk-auth/src/error.rs:68
+#, rust-format
+msgid "Keyring error: {error}"
+msgstr "Fehler im Schlüsselbund: {error}"
+
+#: ../talk-auth/src/error.rs:69
+msgid "The stored login in the keyring is incomplete"
+msgstr "Der gespeicherte Zugang im Schlüsselbund ist unvollständig"
+
+#: ../talk-core/src/actions.rs:64
+msgid "The message could not be deleted"
+msgstr "Die Nachricht konnte nicht gelöscht werden"
+
+#: ../talk-core/src/actions.rs:90
+#
+msgid "The reaction could not be saved"
+msgstr "Die Reaktion konnte nicht gespeichert werden"
+
+#: ../talk-core/src/actions.rs:98
+msgid "A message cannot be empty. Use \"Delete\" to remove it."
+msgstr "Eine Nachricht kann nicht leer sein. Zum Entfernen „Löschen“ verwenden."
+
+#: ../talk-core/src/actions.rs:103
+msgid "The message could not be edited"
+msgstr "Die Nachricht konnte nicht bearbeitet werden"
+
+#: ../talk-core/src/actions.rs:125
+msgid "The conversation could not be marked as unread"
+msgstr "Die Unterhaltung konnte nicht als ungelesen markiert werden"
+
+#: ../talk-core/src/actions.rs:145
+#
+msgid "The notifications could not be changed"
+msgstr "Die Benachrichtigungen konnten nicht umgestellt werden"
+
+#: ../talk-core/src/actions.rs:183
+msgid "The status could not be set"
+msgstr "Der Status konnte nicht gesetzt werden"
+
+#: ../talk-core/src/actions.rs:191
+#, rust-format
+msgid "{what}: {error}"
+msgstr "{what}: {error}"
+
+#: ../talk-core/src/actor.rs:49
+#, rust-format
+msgid "The background service could not start: {error}"
+msgstr "Der Hintergrunddienst konnte nicht starten: {error}"
+
+#: ../talk-core/src/actor.rs:480
+#, rust-format
+msgid ""
+"The app password could not be revoked on the server ({error}). Please remove "
+"it in the Nextcloud settings under \"Security\"."
+msgstr "Das App-Passwort konnte auf dem Server nicht widerrufen werden ({error}). Bitte in den Nextcloud-Einstellungen unter „Sicherheit“ entfernen."
+
+#: ../talk-core/src/actor.rs:490
+#, rust-format
+msgid "{first} {second}"
+msgstr "{first} {second}"
+
+#: ../talk-core/src/actor.rs:512
+#, rust-format
+msgid "The login could not be saved in the keyring: {error}"
+msgstr "Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden: {error}"
+
+#: ../talk-core/src/actor.rs:532
+msgid ""
+"The server rejected a request as unauthorized. The login is still valid."
+msgstr "Der Server hat eine Anfrage ohne Berechtigung abgelehnt. Die Anmeldung ist weiterhin gültig."
+
+#: ../talk-core/src/actor.rs:549
+msgid "The login has expired or was revoked. Please sign in again."
+msgstr "Die Anmeldung ist abgelaufen oder wurde widerrufen. Bitte erneut anmelden."
+
+#: ../talk-core/src/cache.rs:30
+#, rust-format
+msgid "The data folder could not be created: {error}"
+msgstr "Der Datenordner konnte nicht angelegt werden: {error}"
+
+#: ../talk-core/src/cache.rs:48
+msgid "The key of the local cache is missing from the keyring"
+msgstr "Der Schlüssel des lokalen Caches fehlt im Schlüsselbund"
+
+#: ../talk-core/src/cache.rs:92
+#, rust-format
+msgid "The path of the data folder is not valid UTF-8: {path}"
+msgstr "Der Pfad des Datenordners ist kein gültiges UTF-8: {path}"
+
+#: ../talk-core/src/new_chat.rs:67
+#, rust-format
+msgid "The group name must be 1 to {max} characters long."
+msgstr "Der Gruppenname muss 1 bis {max} Zeichen lang sein."
+
+#: ../talk-core/src/new_chat.rs:80
+#
+msgid "The person was not found on the server."
+msgstr "Die Person wurde auf dem Server nicht gefunden."
+
+#: ../talk-core/src/sync/chat.rs:214
+msgid "This conversation is no longer available"
+msgstr "Diese Unterhaltung ist nicht mehr verfügbar"
+
+#: ../talk-core/src/sync/outbox.rs:159
+#, rust-format
+msgid "The message could not be sent: {error}"
+msgstr "Die Nachricht konnte nicht gesendet werden: {error}"
+
+#: ../talk-store/src/error.rs:38
+msgid "The local cache cannot be opened with the stored key"
+msgstr "Der lokale Cache lässt sich mit dem gespeicherten Schlüssel nicht öffnen"
+
+#: ../talk-store/src/error.rs:40
+#, rust-format
+msgid "The local cache is from a newer TalkFast version (schema {found})"
+msgstr "Der lokale Cache stammt von einer neueren TalkFast-Version (Schema {found})"
+
+#: ../talk-store/src/error.rs:44
+#, rust-format
+msgid "Database error in the local cache: {error}"
+msgstr "Datenbankfehler im lokalen Cache: {error}"
+
+#: ../talk-store/src/error.rs:47
+#, rust-format
+msgid "Invalid data in the local cache: {error}"
+msgstr "Ungültige Daten im lokalen Cache: {error}"
+
+#: ../talk-store/src/error.rs:50
+#, rust-format
+msgid "Random numbers for the cache could not be generated: {error}"
+msgstr "Zufallszahlen für den Cache konnten nicht erzeugt werden: {error}"
+
+#: ../talk-store/src/error.rs:54
+#, rust-format
+msgid "File error in the local cache: {error}"
+msgstr "Dateifehler im lokalen Cache: {error}"
+
+#: ../talk-store/src/error.rs:56
+#, rust-format
+msgid "Changes to the local cache could not be saved: {error}"
+msgstr "Änderungen am lokalen Cache konnten nicht gespeichert werden: {error}"
+
+#: ../talk-store/src/error.rs:58
+msgid "The local cache is closed"
+msgstr "Der lokale Cache ist geschlossen"
+
+#: ../talk-store/src/error.rs:59
+msgid "Internal error while accessing the local cache"
+msgstr "Interner Fehler bei einem Zugriff auf den lokalen Cache"

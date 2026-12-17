@@ -132,7 +132,7 @@ async fn legacy_cache_key_is_read_and_removed_alone() {
     // Entry as written before the key was bound to the cache path.
     keyring
         .create_item(
-            "TalkFast (Schlüssel des lokalen Caches)",
+            "TalkFast (local cache key)",
             &[("application", APPLICATION), ("type", "database-key")],
             oo7::Secret::text("12".repeat(32)),
             true,

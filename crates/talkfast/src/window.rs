@@ -6,7 +6,7 @@ use gtk::{gio, glib};
 use talk_core::{Command, ConnectionState, Event, NotificationLevel, Presence, ServerFeatures};
 
 use crate::chat::{self, ChatView};
-use crate::i18n::{gettext, gettext_f};
+use crate::i18n::{core_text, gettext, gettext_f};
 use crate::login::LoginPage;
 use crate::metrics::{self, Mode};
 use crate::new_chat::NewChatDialog;
@@ -562,7 +562,7 @@ impl Window {
             // Startup without a usable cache (no rooms, failed start) ends with the
             // error instead of hanging until the script's timeout.
             (Some(Mode::Startup), Event::Error { message }) if !self.measured.get() => {
-                metrics::report("error", message.replace('\n', " "));
+                metrics::report("error", message.to_string().replace('\n', " "));
                 quit();
             }
             (Some(Mode::Scroll { room, .. }), Event::Rooms(rooms))
@@ -696,15 +696,17 @@ impl Window {
                 self.keyring.set_description(Some(&glib::markup_escape_text(
                     &gettext_f(
                         "TalkFast keeps your login in the system keyring (Secret Service), for example GNOME Keyring or KWallet. Please set one up and unlock it, then restart TalkFast.\n\nDetails: {details}",
-                        &[("details", &message)],
+                        &[("details", &core_text(&message))],
                     ),
                 )));
                 self.stack.set_visible_child_name("keyring");
                 self.reveal();
             }
-            Event::LoginRequired { reason } => self.show_login(reason.as_deref()),
+            Event::LoginRequired { reason } => {
+                self.show_login(reason.as_ref().map(core_text).as_deref())
+            }
             Event::LoginPageReady { url } => self.login.page_ready(url.as_str()),
-            Event::LoginFailed { message } => self.login.failed(&message),
+            Event::LoginFailed { message } => self.login.failed(&core_text(&message)),
             Event::LoggedIn { account } => {
                 self.withdraw_notifications();
                 let host = account.server.host_str().unwrap_or_default();
@@ -718,10 +720,10 @@ impl Window {
                 self.status.set_state(&"".to_variant());
                 self.show_login(None);
                 if let Some(warning) = warning {
-                    self.toast(&warning);
+                    self.toast(&core_text(&warning));
                 }
             }
-            Event::CacheReset { reason } => self.toast(&reason),
+            Event::CacheReset { reason } => self.toast(&core_text(&reason)),
             Event::Rooms(rooms) => {
                 self.report_unread(Unread {
                     messages: rooms
@@ -796,7 +798,11 @@ impl Window {
             } => {
                 let dialog = self.search.borrow().clone();
                 if let Some(dialog) = dialog {
-                    dialog.show_results(&query, cursor.as_deref(), result);
+                    dialog.show_results(
+                        &query,
+                        cursor.as_deref(),
+                        result.map_err(|e| core_text(&e)),
+                    );
                 }
             }
             Event::MentionsFound {
@@ -818,7 +824,7 @@ impl Window {
             }
             Event::PeopleFound { query, result } => {
                 if let Some(dialog) = self.new_chat_dialog() {
-                    dialog.people_found(&query, result);
+                    dialog.people_found(&query, result.map_err(|e| core_text(&e)));
                 }
             }
             Event::ChatCreated { token, not_added } => {
@@ -836,10 +842,10 @@ impl Window {
                 }
             }
             Event::ChatCreationFailed { message } => match self.new_chat_dialog() {
-                Some(dialog) => dialog.creation_failed(&message),
-                None => self.toast(&message),
+                Some(dialog) => dialog.creation_failed(&core_text(&message)),
+                None => self.toast(&core_text(&message)),
             },
-            Event::Error { message } => self.toast(&message),
+            Event::Error { message } => self.toast(&core_text(&message)),
         }
     }
 }

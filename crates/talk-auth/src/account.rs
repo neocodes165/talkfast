@@ -2,6 +2,7 @@ use talk_api::{ServerClient, ServerStatus};
 use url::Url;
 
 use crate::{AuthError, Result};
+use talk_api::tr;
 
 // Oldest Nextcloud still supported upstream as of 2026-12 (see PLAN.md, "Mindestversion").
 pub const MIN_NEXTCLOUD_MAJOR: u32 = 33;
@@ -17,9 +18,9 @@ pub struct Account {
 pub fn parse_server_url(input: &str) -> Result<Url> {
     let input = input.trim();
     if input.is_empty() {
-        return Err(AuthError::InvalidServerUrl(
-            "Bitte eine Serveradresse eingeben".to_owned(),
-        ));
+        return Err(AuthError::InvalidServerUrl(tr(
+            "Please enter a server address",
+        )));
     }
     let with_scheme = if input.contains("://") {
         input.to_owned()
@@ -27,11 +28,11 @@ pub fn parse_server_url(input: &str) -> Result<Url> {
         format!("https://{input}")
     };
     let mut url =
-        Url::parse(&with_scheme).map_err(|e| AuthError::InvalidServerUrl(e.to_string()))?;
+        Url::parse(&with_scheme).map_err(|e| AuthError::InvalidServerUrl(e.to_string().into()))?;
     if url.host_str().is_none_or(str::is_empty) {
-        return Err(AuthError::InvalidServerUrl(
-            "Die Adresse enthält keinen Servernamen".to_owned(),
-        ));
+        return Err(AuthError::InvalidServerUrl(tr(
+            "The address contains no server name",
+        )));
     }
     url.set_query(None);
     url.set_fragment(None);

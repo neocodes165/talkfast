@@ -14,3 +14,14 @@ src/switcher.rs
 src/text.rs
 src/tray.rs
 src/window.rs
+../talk-api/src/client.rs
+../talk-api/src/error.rs
+../talk-auth/src/account.rs
+../talk-auth/src/error.rs
+../talk-core/src/actions.rs
+../talk-core/src/actor.rs
+../talk-core/src/cache.rs
+../talk-core/src/new_chat.rs
+../talk-core/src/sync/chat.rs
+../talk-core/src/sync/outbox.rs
+../talk-store/src/error.rs

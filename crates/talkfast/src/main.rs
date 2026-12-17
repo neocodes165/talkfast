@@ -151,7 +151,7 @@ fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
 
     let Some(config) = CoreConfig::from_environment() else {
         window.handle(talk_core::Event::Error {
-            message: gettext("The data folder could not be determined (HOME is not set)."),
+            message: gettext("The data folder could not be determined (HOME is not set).").into(),
         });
         return window;
     };
@@ -162,7 +162,7 @@ fn activate(app: &adw::Application, state: &Rc<State>) -> Rc<Window> {
         Ok(started) => *state.core.borrow_mut() = Some(started),
         Err(error) => {
             window.handle(talk_core::Event::Error {
-                message: error.to_string(),
+                message: error.to_string().into(),
             });
             return window;
         }

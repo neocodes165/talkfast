@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use talk_api::{ApiError, Fetch, Message, OutgoingMessage};
+use talk_api::{ApiError, Fetch, Message, OutgoingMessage, tr};
 use talk_store::OutboxState;
 
 use crate::backoff::Backoff;
@@ -27,7 +27,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
         .await;
     if let Err(error) = reset {
         ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         });
     }
     let mut backoff = Backoff::new(ctx.intervals.backoff_min, ctx.intervals.backoff_max);
@@ -59,7 +59,7 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Retry> {
         Ok(entries) => entries,
         Err(error) => {
             ctx.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             });
             return Some(Retry);
         }
@@ -124,7 +124,7 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Retry> {
                     .await;
                 if let Err(error) = &written {
                     ctx.emit(Event::Error {
-                        message: error.to_string(),
+                        message: error.text(),
                     });
                     if remove(ctx, local_id).await.is_err() {
                         sent.insert(reference_id.clone());
@@ -156,7 +156,8 @@ async fn send_pending(ctx: &Ctx, sent: &mut HashSet<String>) -> Option<Retry> {
             Err(error) => {
                 let _error_reported = set_state(ctx, local_id, OutboxState::Failed).await;
                 ctx.emit(Event::Error {
-                    message: format!("Nachricht konnte nicht gesendet werden: {error}"),
+                    message: tr("The message could not be sent: {error}")
+                        .arg("error", error.text()),
                 });
             }
         }
@@ -199,7 +200,7 @@ async fn remove(ctx: &Ctx, local_id: i64) -> Result<(), ()> {
         .await
         .map_err(|error| {
             ctx.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             });
         })
 }
@@ -210,7 +211,7 @@ async fn set_state(ctx: &Ctx, local_id: i64, state: OutboxState) -> Result<(), (
         .await
         .map_err(|error| {
             ctx.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             });
         })
 }

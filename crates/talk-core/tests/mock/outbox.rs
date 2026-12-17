@@ -133,11 +133,14 @@ async fn opening_a_room_that_is_gone_reports_once_and_stops() {
     client.core.send(Command::OpenRoom {
         token: "gone".into(),
     });
-    let message = wait_for(&client, "Fehlermeldung", |e| match e {
+    let message = wait_for(&client, "error message", |e| match e {
         Event::Error { message } => Some(message.clone()),
         _ => None,
     });
-    assert!(message.contains("nicht mehr verfügbar"), "{message}");
+    assert!(
+        message.to_string().contains("no longer available"),
+        "{message}"
+    );
 }
 
 // The cache reuses outbox ids once the table is empty; a later message with the same

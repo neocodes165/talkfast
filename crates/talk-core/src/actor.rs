@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::thread::JoinHandle as ThreadHandle;
 
-use talk_api::TalkClient;
+use talk_api::{TalkClient, tr};
 use talk_auth::{Account, AuthError, CredentialStore};
 use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
@@ -46,7 +46,8 @@ impl Core {
                 match runtime {
                     Ok(runtime) => runtime.block_on(run(config, credentials, sink, receiver)),
                     Err(error) => sink(Event::Error {
-                        message: format!("Der Hintergrunddienst konnte nicht starten: {error}"),
+                        message: tr("The background service could not start: {error}")
+                            .arg("error", error.to_string()),
                     }),
                 }
             })?;
@@ -127,7 +128,7 @@ async fn run<S, F>(
         Ok(credentials) => Arc::new(credentials),
         Err(error) => {
             sink(Event::KeyringUnavailable {
-                message: error.to_string(),
+                message: error.text(),
             });
             while commands.recv().await.is_some() {}
             return;
@@ -166,17 +167,17 @@ impl<S: CredentialStore + 'static> Actor<S> {
             Ok(Some(stored)) => match stored.client() {
                 Ok(client) => self.start_session(stored.account, client).await,
                 Err(error) => self.emit(Event::LoginRequired {
-                    reason: Some(error.to_string()),
+                    reason: Some(error.text()),
                 }),
             },
             Ok(None) => self.emit(Event::LoginRequired { reason: None }),
             Err(error @ (AuthError::KeyringUnavailable(_) | AuthError::KeyringDismissed)) => {
                 self.emit(Event::KeyringUnavailable {
-                    message: error.to_string(),
+                    message: error.text(),
                 });
             }
             Err(error) => self.emit(Event::LoginRequired {
-                reason: Some(error.to_string()),
+                reason: Some(error.text()),
             }),
         }
     }
@@ -351,7 +352,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                         ctx.outbox_wake.notify_one();
                     }
                     Err(error) => self.emit(Event::Error {
-                        message: error.to_string(),
+                        message: error.text(),
                     }),
                 }
             }
@@ -393,7 +394,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
                     .await;
                 if let Err(error) = marked {
                     self.emit(Event::Error {
-                        message: error.to_string(),
+                        message: error.text(),
                     });
                     return;
                 }
@@ -460,7 +461,7 @@ impl<S: CredentialStore + 'static> Actor<S> {
             Ok(Some(token)) => chat::emit_outbox(ctx, &token).await,
             Ok(None) => {}
             Err(error) => self.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             }),
         }
     }
@@ -476,17 +477,21 @@ impl<S: CredentialStore + 'static> Actor<S> {
         let warning = match client {
             Some(client) => match talk_auth::logout(&*self.credentials, &client).await {
                 Ok(outcome) => outcome.server_error.map(|error| {
-                    format!(
-                        "Das App-Passwort konnte auf dem Server nicht widerrufen werden ({error}). Bitte in den Nextcloud-Einstellungen unter „Sicherheit“ entfernen."
-                    )
+                    tr("The app password could not be revoked on the server ({error}). Please remove it in the Nextcloud settings under \"Security\".")
+                        .arg("error", error.text())
                 }),
-                Err(error) => Some(error.to_string()),
+                Err(error) => Some(error.text()),
             },
-            None => self.credentials.delete().await.err().map(|e| e.to_string()),
+            None => self.credentials.delete().await.err().map(|e| e.text()),
         };
         let warning = match cache::remove(&self.config.data_dir, &*self.credentials).await {
             Ok(()) => warning,
-            Err(error) => Some(warning.map_or(error.clone(), |w| format!("{w} {error}"))),
+            Err(error) => Some(match warning {
+                Some(warning) => tr("{first} {second}")
+                    .arg("first", warning)
+                    .arg("second", error),
+                None => error,
+            }),
         };
         match &warning {
             None => tracing::info!("Logged out, credentials and cache removed"),
@@ -504,9 +509,8 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 if let Err(error) = session.save(&*self.credentials).await {
                     let _revoke_failure_ignored = session.client.delete_app_password().await;
                     self.emit(Event::LoginFailed {
-                        message: format!(
-                            "Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden: {error}"
-                        ),
+                        message: tr("The login could not be saved in the keyring: {error}")
+                            .arg("error", error.text()),
                     });
                     return;
                 }
@@ -524,11 +528,9 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 if let Some(session) = &self.session
                     && session.ctx.generation == generation
                 {
-                    session.ctx.report_once(
-                        "Der Server hat eine Anfrage ohne Berechtigung abgelehnt. \
-                         Die Anmeldung ist weiterhin gültig."
-                            .to_owned(),
-                    );
+                    session.ctx.report_once(tr(
+                        "The server rejected a request as unauthorized. The login is still valid.",
+                    ));
                 }
             }
             Internal::AuthLost { generation } => {
@@ -539,14 +541,13 @@ impl<S: CredentialStore + 'static> Actor<S> {
                 self.stop_session().await;
                 if let Err(error) = self.credentials.delete().await {
                     self.emit(Event::Error {
-                        message: error.to_string(),
+                        message: error.text(),
                     });
                 }
                 self.emit(Event::LoginRequired {
-                    reason: Some(
-                        "Die Anmeldung ist abgelaufen oder wurde widerrufen. Bitte erneut anmelden."
-                            .to_owned(),
-                    ),
+                    reason: Some(tr(
+                        "The login has expired or was revoked. Please sign in again.",
+                    )),
                 });
             }
         }
@@ -563,7 +564,7 @@ fn finish_login(
             let _actor_gone = internal.send(Internal::LoginSucceeded(Box::new(session)));
         }
         Err(error) => sink(Event::LoginFailed {
-            message: error.to_string(),
+            message: error.text(),
         }),
     }
 }

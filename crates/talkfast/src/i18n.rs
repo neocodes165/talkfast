@@ -41,3 +41,9 @@ pub fn ngettext_f(singular: &str, plural: &str, n: u32, args: &[(&str, &str)]) -
     }
     text
 }
+
+// Messages from the core carry English templates; they are translated here like the
+// UI's own texts.
+pub fn core_text(text: &talk_core::Text) -> String {
+    text.render(&|template| gettextrs::gettext(template))
+}

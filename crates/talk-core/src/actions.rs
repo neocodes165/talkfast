@@ -3,7 +3,7 @@
 // the timeline; only failures are reported here.
 use std::sync::Arc;
 
-use talk_api::ApiError;
+use talk_api::{ApiError, Text, tr};
 use tokio::sync::mpsc;
 
 use crate::context::Ctx;
@@ -61,7 +61,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>, mut actions: mpsc::UnboundedReceiver<Acti
             } => edit(&ctx, &token, message_id, &text).await,
             Action::Delete { token, message_id } => {
                 if let Err(error) = ctx.client.delete_message(&token, message_id).await {
-                    fail(&ctx, "Die Nachricht konnte nicht gelöscht werden", error);
+                    fail(&ctx, tr("The message could not be deleted"), error);
                 }
             }
             // Failures are retried by the room sync, which pushes local markers.
@@ -87,7 +87,7 @@ async fn set_reaction(ctx: &Ctx, token: &str, message_id: i64, emoji: &str, add:
         ctx.client.remove_reaction(token, message_id, emoji).await
     };
     if let Err(error) = result {
-        fail(ctx, "Die Reaktion konnte nicht gespeichert werden", error);
+        fail(ctx, tr("The reaction could not be saved"), error);
     }
 }
 
@@ -95,13 +95,12 @@ async fn edit(ctx: &Ctx, token: &str, message_id: i64, text: &str) {
     let text = text.trim();
     if text.is_empty() {
         ctx.emit(Event::Error {
-            message: "Eine Nachricht kann nicht leer sein. Zum Entfernen „Löschen“ verwenden."
-                .to_owned(),
+            message: tr("A message cannot be empty. Use \"Delete\" to remove it."),
         });
         return;
     }
     if let Err(error) = ctx.client.edit_message(token, message_id, text).await {
-        fail(ctx, "Die Nachricht konnte nicht bearbeitet werden", error);
+        fail(ctx, tr("The message could not be edited"), error);
     }
 }
 
@@ -114,7 +113,7 @@ async fn mark_unread(ctx: &Ctx, token: String) {
         .await
     {
         ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         });
         return;
     }
@@ -123,7 +122,7 @@ async fn mark_unread(ctx: &Ctx, token: String) {
         Err(error) => {
             fail(
                 ctx,
-                "Die Unterhaltung konnte nicht als ungelesen markiert werden",
+                tr("The conversation could not be marked as unread"),
                 error,
             );
             return;
@@ -131,7 +130,7 @@ async fn mark_unread(ctx: &Ctx, token: String) {
     };
     if let Err(error) = ctx.store.write(move |db| db.upsert_rooms(&[room])).await {
         ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         });
     }
     rooms::emit_rooms(ctx).await;
@@ -143,11 +142,7 @@ async fn set_notification_level(ctx: &Ctx, token: String, level: NotificationLev
         .set_notification_level(&token, level.as_api())
         .await
     {
-        fail(
-            ctx,
-            "Die Benachrichtigungen konnten nicht umgestellt werden",
-            error,
-        );
+        fail(ctx, tr("The notifications could not be changed"), error);
         return;
     }
     let room = match ctx.client.room(&token).await {
@@ -160,7 +155,7 @@ async fn set_notification_level(ctx: &Ctx, token: String, level: NotificationLev
     };
     if let Err(error) = ctx.store.write(move |db| db.upsert_rooms(&[room])).await {
         ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         });
     }
     rooms::emit_rooms(ctx).await;
@@ -185,15 +180,17 @@ async fn set_status(ctx: &Ctx, presence: Presence) {
     match ctx.client.set_user_status(presence.as_api()).await {
         Ok(status) => ctx.emit(Event::OwnStatus(Presence::from_api(&status.status))),
         Err(error) => {
-            fail(ctx, "Der Status konnte nicht gesetzt werden", error);
+            fail(ctx, tr("The status could not be set"), error);
             // The UI shows what the server has, not the failed choice.
             own_status(ctx).await;
         }
     }
 }
 
-fn fail(ctx: &Ctx, what: &str, error: ApiError) {
-    let message = format!("{what}: {error}");
+fn fail(ctx: &Ctx, what: Text, error: ApiError) {
+    let message = tr("{what}: {error}")
+        .arg("what", what)
+        .arg("error", error.text());
     if matches!(error, ApiError::Unauthorized) {
         ctx.handle_error(ApiError::Unauthorized);
     }
@@ -230,7 +227,7 @@ pub(crate) async fn search_messages(ctx: Arc<Ctx>, query: String, cursor: Option
             if matches!(error, ApiError::Unauthorized) {
                 ctx.handle_error(ApiError::Unauthorized);
             }
-            Err(error.to_string())
+            Err(error.text())
         }
     };
     ctx.emit(Event::MessagesFound {

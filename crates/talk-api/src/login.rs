@@ -72,7 +72,8 @@ impl ServerClient {
     // Callers must give up after the 20-minute token lifetime, as an expired token
     // also answers 404.
     fn on_server(&self, endpoint: &str) -> Result<Url> {
-        let advertised = Url::parse(endpoint).map_err(|e| ApiError::InvalidUrl(e.to_string()))?;
+        let advertised =
+            Url::parse(endpoint).map_err(|e| ApiError::InvalidUrl(e.to_string().into()))?;
         let base = self.http.base();
         if advertised.path().starts_with(base.path()) {
             let mut url = base.clone();

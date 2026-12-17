@@ -1,4 +1,4 @@
-use talk_api::SecretString;
+use talk_api::{SecretString, Text};
 use url::Url;
 
 use crate::view::{MessageView, NotificationLevel, PendingMessage, Presence, RoomSummary};
@@ -193,7 +193,7 @@ pub struct AccountInfo {
 pub enum ConnectionState {
     Online,
     // The message explains the last error; cached content stays usable.
-    Offline { message: String },
+    Offline { message: Text },
 }
 
 // Timeline events address messages by id: Appended and Updated replace a message
@@ -202,28 +202,28 @@ pub enum ConnectionState {
 pub enum Event {
     // Without a Secret Service no login can be stored; the UI explains the setup.
     KeyringUnavailable {
-        message: String,
+        message: Text,
     },
     LoginRequired {
-        reason: Option<String>,
+        reason: Option<Text>,
     },
     LoginPageReady {
         url: Url,
     },
     LoginFailed {
-        message: String,
+        message: Text,
     },
     LoggedIn {
         account: AccountInfo,
     },
     // Set when the app password could not be revoked on the server.
     LoggedOut {
-        warning: Option<String>,
+        warning: Option<Text>,
     },
     // The cache was discarded (missing or wrong key, other account); it refills from
     // the server.
     CacheReset {
-        reason: String,
+        reason: Text,
     },
     Rooms(Vec<RoomSummary>),
     TimelineReset {
@@ -282,12 +282,12 @@ pub enum Event {
     MessagesFound {
         query: String,
         cursor: Option<String>,
-        result: Result<SearchResults, String>,
+        result: Result<SearchResults, Text>,
     },
     // `query` as sent, so answers to older searches can be dropped.
     PeopleFound {
         query: String,
-        result: Result<Vec<PersonView>, String>,
+        result: Result<Vec<PersonView>, Text>,
     },
     // `not_added`: labels of group members the server refused; the room exists anyway.
     ChatCreated {
@@ -295,9 +295,9 @@ pub enum Event {
         not_added: Vec<String>,
     },
     ChatCreationFailed {
-        message: String,
+        message: Text,
     },
     Error {
-        message: String,
+        message: Text,
     },
 }

@@ -1,7 +1,7 @@
 // Starting conversations: people search, one-to-one and group creation.
 use std::sync::Arc;
 
-use talk_api::{ApiError, Person};
+use talk_api::{ApiError, Person, tr};
 
 use crate::context::Ctx;
 use crate::messages::{Event, NewChat, PersonView, ServerFeatures};
@@ -28,7 +28,7 @@ pub(crate) async fn search(ctx: Arc<Ctx>, query: String, include_groups: bool) {
         })
         .map_err(|error| {
             check_login_on_401(&ctx, &error);
-            error.to_string()
+            error.text()
         });
     ctx.emit(Event::PeopleFound { query, result });
 }
@@ -64,9 +64,8 @@ pub(crate) async fn create(ctx: Arc<Ctx>, chat: NewChat) {
             let name = name.trim();
             if name.is_empty() || name.chars().count() > GROUP_NAME_MAX_CHARS {
                 ctx.emit(Event::ChatCreationFailed {
-                    message: format!(
-                        "Der Gruppenname muss 1 bis {GROUP_NAME_MAX_CHARS} Zeichen lang sein."
-                    ),
+                    message: tr("The group name must be 1 to {max} characters long.")
+                        .arg("max", GROUP_NAME_MAX_CHARS.to_string()),
                 });
                 return;
             }
@@ -78,9 +77,9 @@ pub(crate) async fn create(ctx: Arc<Ctx>, chat: NewChat) {
         Err(error) => {
             let message = match (&chat, &error) {
                 (NewChat::OneToOne { .. }, ApiError::NotFound) => {
-                    "Die Person wurde auf dem Server nicht gefunden.".to_owned()
+                    tr("The person was not found on the server.")
                 }
-                _ => error.to_string(),
+                _ => error.text(),
             };
             check_login_on_401(&ctx, &error);
             ctx.emit(Event::ChatCreationFailed { message });

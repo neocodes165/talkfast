@@ -252,7 +252,7 @@ impl TalkClient {
                 ("a", "1".to_owned()),
             ]);
         let mut response = Self::send(request).await?;
-        let too_large = || ApiError::Decode("Vorschau zu groß".to_owned());
+        let too_large = || ApiError::Decode("preview too large".to_owned());
         if response
             .content_length()
             .is_some_and(|length| length > MAX_PREVIEW_BYTES as u64)

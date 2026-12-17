@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use talk_api::SecretString;
+use talk_api::{SecretString, Text, tr};
 use talk_auth::{Account, CredentialStore};
 use talk_store::{DatabaseKey, Store, StoreError};
 
@@ -25,15 +25,17 @@ pub(crate) async fn open<S: CredentialStore>(
     credentials: &S,
     account: &Account,
     sink: &Sink,
-) -> Result<Store, String> {
-    create_private_dir(dir).map_err(|e| format!("Datenordner nicht anlegbar: {e}"))?;
+) -> Result<Store, Text> {
+    create_private_dir(dir).map_err(|e| {
+        tr("The data folder could not be created: {error}").arg("error", e.to_string())
+    })?;
     let dir = canonical(dir);
     let path = path(&dir);
     let scope = key_scope(&path)?;
     let stored_key = credentials
         .load_database_key(&scope)
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.text())?
         .and_then(|hex| DatabaseKey::from_hex(hex.expose()));
     let mut reset_reason = None;
     let key = match stored_key {
@@ -43,8 +45,8 @@ pub(crate) async fn open<S: CredentialStore>(
             None => {
                 if path.exists() {
                     reset_reason =
-                        Some("Der Schlüssel des lokalen Caches fehlt im Schlüsselbund".into());
-                    Store::destroy(&path).map_err(|e| e.to_string())?;
+                        Some(tr("The key of the local cache is missing from the keyring"));
+                    Store::destroy(&path).map_err(|e| e.text())?;
                 }
                 new_key(credentials, &scope).await?
             }
@@ -54,29 +56,29 @@ pub(crate) async fn open<S: CredentialStore>(
     let store = match Store::open(&path, &key).await {
         Ok(store) => store,
         Err(error @ (StoreError::WrongKey | StoreError::SchemaTooNew { .. })) => {
-            reset_reason = Some(error.to_string());
-            Store::destroy(&path).map_err(|e| e.to_string())?;
-            Store::open(&path, &key).await.map_err(|e| e.to_string())?
+            reset_reason = Some(error.text());
+            Store::destroy(&path).map_err(|e| e.text())?;
+            Store::open(&path, &key).await.map_err(|e| e.text())?
         }
-        Err(error) => return Err(error.to_string()),
+        Err(error) => return Err(error.text()),
     };
 
     let identity = identity(account);
     let owner = store
         .read(|db| db.meta("account"))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.text())?;
     let store = if owner.is_some_and(|owner| owner != identity) {
         store.close().await;
-        Store::destroy(&path).map_err(|e| e.to_string())?;
-        Store::open(&path, &key).await.map_err(|e| e.to_string())?
+        Store::destroy(&path).map_err(|e| e.text())?;
+        Store::open(&path, &key).await.map_err(|e| e.text())?
     } else {
         store
     };
     store
         .write(move |db| db.set_meta("account", &identity))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.text())?;
     if let Some(reason) = reset_reason {
         sink(Event::CacheReset { reason });
     }
@@ -85,12 +87,10 @@ pub(crate) async fn open<S: CredentialStore>(
 
 // Keyring scope of the cache key: the cache file path, canonical so that symlinks or
 // doubled slashes do not make the key look missing.
-fn key_scope(path: &Path) -> Result<String, String> {
+fn key_scope(path: &Path) -> Result<String, Text> {
     path.to_str().map(str::to_owned).ok_or_else(|| {
-        format!(
-            "Der Pfad des Datenordners ist kein gültiges UTF-8: {}",
-            path.display()
-        )
+        tr("The path of the data folder is not valid UTF-8: {path}")
+            .arg("path", path.display().to_string())
     })
 }
 
@@ -105,7 +105,7 @@ async fn adopt_legacy_key<S: CredentialStore>(
     credentials: &S,
     path: &Path,
     scope: &str,
-) -> Result<Option<DatabaseKey>, String> {
+) -> Result<Option<DatabaseKey>, Text> {
     if !path.exists() {
         return Ok(None);
     }
@@ -126,7 +126,7 @@ async fn adopt_legacy_key<S: CredentialStore>(
     credentials
         .save_database_key(scope, &SecretString::new(key.to_hex().as_str()))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.text())?;
     if let Err(error) = credentials.delete_legacy_database_key().await {
         tracing::warn!(%error, "Old cache key could not be removed");
     }
@@ -134,12 +134,12 @@ async fn adopt_legacy_key<S: CredentialStore>(
     Ok(Some(key))
 }
 
-async fn new_key<S: CredentialStore>(credentials: &S, scope: &str) -> Result<DatabaseKey, String> {
-    let key = DatabaseKey::generate().map_err(|e| e.to_string())?;
+async fn new_key<S: CredentialStore>(credentials: &S, scope: &str) -> Result<DatabaseKey, Text> {
+    let key = DatabaseKey::generate().map_err(|e| e.text())?;
     credentials
         .save_database_key(scope, &SecretString::new(key.to_hex().as_str()))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.text())?;
     Ok(key)
 }
 
@@ -152,13 +152,13 @@ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 }
 
 // Removes cache and key, e.g. on logout.
-pub(crate) async fn remove<S: CredentialStore>(dir: &Path, credentials: &S) -> Result<(), String> {
+pub(crate) async fn remove<S: CredentialStore>(dir: &Path, credentials: &S) -> Result<(), Text> {
     let path = path(&canonical(dir));
-    Store::destroy(&path).map_err(|e| e.to_string())?;
+    Store::destroy(&path).map_err(|e| e.text())?;
     credentials
         .delete_database_key(&key_scope(&path)?)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.text())
 }
 
 #[cfg(test)]
@@ -219,7 +219,7 @@ mod tests {
         let seen = resets.clone();
         let sink: crate::context::Sink = Arc::new(move |event| {
             if let Event::CacheReset { reason } = event {
-                seen.lock().unwrap().push(reason);
+                seen.lock().unwrap().push(reason.to_string());
             }
         });
         (sink, resets)

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use talk_api::{ApiError, Fetch, Message, Parent};
+use talk_api::{ApiError, Fetch, Message, Parent, tr};
 use talk_store::{HistoryWindow, Result as StoreResult, StoreError};
 
 use crate::backoff::Backoff;
@@ -22,7 +22,7 @@ pub(crate) async fn emit_outbox(ctx: &Ctx, token: &str) {
             pending: pending(&entries),
         }),
         Err(error) => ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         }),
     }
 }
@@ -125,7 +125,7 @@ fn handle(ctx: &Ctx, error: SyncError) {
         SyncError::Api(error) => ctx.handle_error(error),
         SyncError::Store(error) => {
             ctx.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             });
         }
     }
@@ -169,7 +169,7 @@ fn report<T>(ctx: &Ctx, result: StoreResult<T>) -> Option<T> {
         Ok(value) => Some(value),
         Err(error) => {
             ctx.emit(Event::Error {
-                message: error.to_string(),
+                message: error.text(),
             });
             None
         }
@@ -211,7 +211,7 @@ fn room_gone(ctx: &Ctx, error: &ApiError) -> bool {
     );
     if gone {
         ctx.emit(Event::Error {
-            message: "Diese Unterhaltung ist nicht mehr verfügbar".to_owned(),
+            message: tr("This conversation is no longer available"),
         });
         ctx.refresh_rooms.notify_one();
     }

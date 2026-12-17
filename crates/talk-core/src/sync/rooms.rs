@@ -13,7 +13,7 @@ pub(crate) async fn emit_rooms(ctx: &Ctx) {
     match ctx.store.read(|db| db.rooms()).await {
         Ok(rooms) => ctx.emit(Event::Rooms(rooms.iter().map(room_summary).collect())),
         Err(error) => ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         }),
     }
 }
@@ -87,7 +87,7 @@ async fn apply(ctx: &Ctx, list: RoomList, full: bool) {
     match written {
         Ok(()) => emit_rooms(ctx).await,
         Err(error) => ctx.emit(Event::Error {
-            message: error.to_string(),
+            message: error.text(),
         }),
     }
 }

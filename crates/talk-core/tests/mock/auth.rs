@@ -30,8 +30,8 @@ fn no_login_required_for(client: &Client, duration: Duration) -> Vec<String> {
     let deadline = Instant::now() + duration;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         match client.events.recv_timeout(left) {
-            Ok(Event::LoginRequired { reason }) => panic!("Anmeldung verworfen: {reason:?}"),
-            Ok(Event::Error { message }) => errors.push(message),
+            Ok(Event::LoginRequired { reason }) => panic!("login dropped: {reason:?}"),
+            Ok(Event::Error { message }) => errors.push(message.to_string()),
             Ok(_) => {}
             Err(_) => break,
         }
@@ -50,7 +50,7 @@ async fn single_endpoint_401_keeps_a_valid_login() {
     assert_eq!(
         errors
             .iter()
-            .filter(|m| m.contains("ohne Berechtigung"))
+            .filter(|m| m.contains("rejected a request as unauthorized"))
             .count(),
         1,
         "{errors:?}"

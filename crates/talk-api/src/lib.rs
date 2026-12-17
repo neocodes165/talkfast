@@ -8,6 +8,7 @@ mod rooms;
 mod search;
 mod serde_util;
 mod status;
+mod text;
 mod types;
 
 pub use chat::{
@@ -22,6 +23,7 @@ pub use people::Person;
 pub use rooms::RoomList;
 pub use search::{SearchHit, SearchPage};
 pub use status::UserStatus;
+pub use text::{Text, tr};
 pub use types::{
     Capabilities, Message, Notification, NotifyPush, Parent, RichObject, Room, RoomType,
     SecretString, ServerStatus, SpreedCapabilities,

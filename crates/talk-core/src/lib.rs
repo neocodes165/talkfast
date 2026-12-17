@@ -17,6 +17,7 @@ pub use messages::{
     PersonView, SearchHitView, SearchResults, ServerFeatures,
 };
 pub use rich::{SpanStyle, TextSpan};
+pub use talk_api::{Text, tr};
 pub use view::{
     Attachment, MessageView, NotificationLevel, PendingMessage, Presence, Reaction, ReplyPreview,
     RoomKind, RoomSummary,

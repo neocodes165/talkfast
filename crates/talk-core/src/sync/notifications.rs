@@ -19,7 +19,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
     let mut seen: Option<i64> = match ctx.store.read(|db| db.meta(SEEN_KEY)).await {
         Ok(value) => value.and_then(|v| v.parse().ok()),
         Err(error) => {
-            ctx.report_once(error.to_string());
+            ctx.report_once(error.text());
             None
         }
     };
@@ -58,7 +58,7 @@ pub(crate) async fn run(ctx: Arc<Ctx>) {
             }
             Err(error) if error.is_transient() => backoff.next(),
             Err(error) => {
-                ctx.report_once(error.to_string());
+                ctx.report_once(error.text());
                 backoff.next()
             }
         };
@@ -124,7 +124,7 @@ async fn remember(ctx: &Ctx, seen: Option<i64>) {
         .write(move |db| db.set_meta(SEEN_KEY, &value))
         .await
     {
-        ctx.report_once(error.to_string());
+        ctx.report_once(error.text());
     }
 }
 

@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use url::Url;
 
+use crate::text::tr;
 use crate::types::{Capabilities, SecretString, ServerStatus};
 use crate::{ApiError, Result};
 
@@ -69,22 +70,22 @@ pub(crate) struct Http {
 
 impl Http {
     fn new(server: &str) -> Result<Self> {
-        let mut base = Url::parse(server).map_err(|e| ApiError::InvalidUrl(e.to_string()))?;
+        let mut base =
+            Url::parse(server).map_err(|e| ApiError::InvalidUrl(e.to_string().into()))?;
         match base.scheme() {
             "https" => {}
             // Basic auth would send the app password in clear text; plain HTTP is only
             // accepted for local development servers.
             "http" if is_loopback(&base) => {}
             "http" => {
-                return Err(ApiError::InvalidUrl(
-                    "Unverschlüsselte Verbindungen (http://) sind nur für lokale Server erlaubt"
-                        .to_owned(),
-                ));
+                return Err(ApiError::InvalidUrl(tr(
+                    "Unencrypted connections (http://) are only allowed for local servers",
+                )));
             }
             scheme => {
-                return Err(ApiError::InvalidUrl(format!(
-                    "Nicht unterstütztes Schema: {scheme}"
-                )));
+                return Err(ApiError::InvalidUrl(
+                    tr("Unsupported scheme: {scheme}").arg("scheme", scheme),
+                ));
             }
         }
         // Nextcloud may live in a sub-path; a trailing slash keeps it on join().
@@ -111,7 +112,7 @@ impl Http {
     pub fn url(&self, path: &str) -> Result<Url> {
         self.base
             .join(path)
-            .map_err(|e| ApiError::InvalidUrl(e.to_string()))
+            .map_err(|e| ApiError::InvalidUrl(e.to_string().into()))
     }
 
     pub fn base(&self) -> &Url {

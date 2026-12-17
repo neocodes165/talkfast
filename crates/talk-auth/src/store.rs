@@ -208,7 +208,7 @@ impl CredentialStore for KeyringStore {
     async fn save_database_key(&self, cache: &str, key: &SecretString) -> Result<()> {
         self.keyring
             .create_item(
-                "TalkFast (Schlüssel des lokalen Caches)",
+                "TalkFast (local cache key)",
                 &self.key_query(cache),
                 oo7::Secret::text(key.expose()),
                 true,

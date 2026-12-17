@@ -59,7 +59,10 @@ async fn failed_edit_is_reported() {
         Event::Error { message } => Some(message.clone()),
         _ => None,
     });
-    assert!(message.contains("bearbeitet"), "{message}");
+    assert!(
+        message.to_string().contains("could not be edited"),
+        "{message}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

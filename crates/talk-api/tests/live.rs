@@ -253,7 +253,7 @@ async fn reactions_edits_deletions_and_unread_against_real_server() {
         .unwrap();
     alice.delete_message(&token, sent.id).await.unwrap();
     let error = alice
-        .edit_message(&token, sent.id, "nach dem Löschen")
+        .edit_message(&token, sent.id, "after deleting")
         .await
         .unwrap_err();
     assert!(

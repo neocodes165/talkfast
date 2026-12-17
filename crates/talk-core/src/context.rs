@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use talk_api::{ApiError, TalkClient};
+use talk_api::{ApiError, TalkClient, Text};
 use talk_store::Store;
 use tokio::sync::{Notify, mpsc};
 
@@ -37,7 +37,7 @@ pub(crate) struct Ctx {
     own_id: RwLock<String>,
     active_room: Mutex<Option<String>>,
     connection: Mutex<Option<ConnectionState>>,
-    last_error: Mutex<Option<String>>,
+    last_error: Mutex<Option<Text>>,
     // Start of the last login check after a 401, to check at most once per interval.
     login_checked: Mutex<Option<Instant>>,
 }
@@ -135,11 +135,11 @@ impl Ctx {
             }
             error if error.is_transient() => {
                 self.set_connection(ConnectionState::Offline {
-                    message: error.to_string(),
+                    message: error.text(),
                 });
             }
             error => {
-                self.report_once(error.to_string());
+                self.report_once(error.text());
             }
         }
     }
@@ -174,9 +174,9 @@ impl Ctx {
 
     // Repeated identical errors of a retrying task are reported once, until the next
     // successful request.
-    pub(crate) fn report_once(&self, message: String) {
+    pub(crate) fn report_once(&self, message: Text) {
         let mut last = self.last_error.lock().expect("error lock");
-        if last.as_deref() != Some(message.as_str()) {
+        if last.as_ref() != Some(&message) {
             *last = Some(message.clone());
             drop(last);
             tracing::warn!(%message, "Sync error");

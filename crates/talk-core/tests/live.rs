@@ -78,7 +78,7 @@ fn wait_for<T>(client: &Client, what: &str, mut pick: impl FnMut(&Event) -> Opti
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         match client.events.recv_timeout(left) {
-            Ok(Event::Error { message }) => panic!("Fehler statt {what}: {message}"),
+            Ok(Event::Error { message }) => panic!("error instead of {what}: {message}"),
             Ok(event) => {
                 if let Some(value) = pick(&event) {
                     return value;

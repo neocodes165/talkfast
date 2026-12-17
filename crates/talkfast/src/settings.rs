@@ -72,8 +72,9 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe
         .to_str()
-        .ok_or_else(|| "Programmpfad ist kein gültiges UTF-8".to_owned())?;
-    let exec = desktop_quote(exe).ok_or_else(|| "Programmpfad enthält Sonderzeichen".to_owned())?;
+        .ok_or_else(|| "program path is not valid UTF-8".to_owned())?;
+    let exec =
+        desktop_quote(exe).ok_or_else(|| "program path contains special characters".to_owned())?;
     let entry = format!(
         "[Desktop Entry]\nType=Application\nName=TalkFast\nExec={exec} --background\n\
          Icon=internet-chat\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"

@@ -117,10 +117,10 @@ async fn unknown_person_gives_a_readable_error() {
     }));
     let message = wait_for(&client, "ChatCreationFailed", |e| match e {
         Event::ChatCreationFailed { message } => Some(message.clone()),
-        Event::Error { message } => panic!("Fehler statt Dialogmeldung: {message}"),
+        Event::Error { message } => panic!("error instead of a dialog message: {message}"),
         _ => None,
     });
-    assert!(message.contains("nicht gefunden"), "{message}");
+    assert!(message.to_string().contains("not found"), "{message}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

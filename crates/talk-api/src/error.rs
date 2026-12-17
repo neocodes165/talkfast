@@ -1,42 +1,44 @@
 use std::time::Duration;
 
-// Display texts are German because they are shown to users and operators.
+use crate::text::{Text, tr};
+
+// Display is English for logs; `text()` is the message for the user, translated in the UI.
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
-    #[error("Ungültige Serveradresse: {0}")]
-    InvalidUrl(String),
+    #[error("Invalid server address: {0}")]
+    InvalidUrl(Text),
 
-    #[error("Netzwerkfehler: {0}")]
+    #[error("Network error: {0}")]
     Network(#[from] reqwest::Error),
 
-    #[error("Der Server leitet auf eine andere Adresse um: {location}")]
+    #[error("The server redirects to another address: {location}")]
     Redirected { location: String },
 
-    #[error("Anmeldung abgelehnt: App-Passwort ungültig oder widerrufen")]
+    #[error("Login rejected: app password invalid or revoked")]
     Unauthorized,
 
-    #[error("Nicht gefunden")]
+    #[error("Not found")]
     NotFound,
 
-    #[error("Die Unterhaltung ist durch die Lobby gesperrt")]
+    #[error("The conversation is locked by the lobby")]
     LobbyActive,
 
-    #[error("Die Nachricht ist zu lang")]
+    #[error("The message is too long")]
     MessageTooLong,
 
-    #[error("Diese App-Version wird vom Server nicht mehr unterstützt: {0}")]
+    #[error("The server no longer supports this app version: {0}")]
     ClientTooOld(String),
 
-    #[error("Zu viele Anfragen, bitte später erneut versuchen")]
+    #[error("Too many requests, please try again later")]
     RateLimited { retry_after: Option<Duration> },
 
-    #[error("Der Server befindet sich im Wartungsmodus")]
+    #[error("The server is in maintenance mode")]
     Maintenance,
 
-    #[error("Unerwartete Serverantwort {status}: {message}")]
+    #[error("Unexpected server response {status}: {message}")]
     Status { status: u16, message: String },
 
-    #[error("Antwort des Servers nicht lesbar: {0}")]
+    #[error("Server response not readable: {0}")]
     Decode(String),
 }
 
@@ -52,6 +54,40 @@ impl ApiError {
             Self::RateLimited { .. } | Self::Maintenance => true,
             Self::Status { status, .. } => *status >= 500,
             _ => false,
+        }
+    }
+
+    pub fn text(&self) -> Text {
+        match self {
+            Self::InvalidUrl(reason) => {
+                tr("Invalid server address: {reason}").arg("reason", reason.clone())
+            }
+            Self::Network(error) if is_certificate_error(error) => {
+                tr("The server certificate is not trusted: {error}").arg("error", error.to_string())
+            }
+            Self::Network(error) => tr("Network error: {error}").arg("error", error.to_string()),
+            Self::Redirected { location } => {
+                tr("The server redirects to another address: {location}")
+                    .arg("location", location.as_str())
+            }
+            Self::Unauthorized => tr("Login rejected: app password invalid or revoked"),
+            Self::NotFound => tr("Not found"),
+            Self::LobbyActive => tr("The conversation is locked by the lobby"),
+            Self::MessageTooLong => tr("The message is too long"),
+            Self::ClientTooOld(version) => {
+                tr("The server no longer supports this app version: {version}")
+                    .arg("version", version.as_str())
+            }
+            Self::RateLimited { .. } => tr("Too many requests, please try again later"),
+            Self::Maintenance => tr("The server is in maintenance mode"),
+            Self::Status { status, message } => {
+                tr("Unexpected server response {status}: {message}")
+                    .arg("status", status.to_string())
+                    .arg("message", message.as_str())
+            }
+            Self::Decode(error) => {
+                tr("Server response not readable: {error}").arg("error", error.as_str())
+            }
         }
     }
 
